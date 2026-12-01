@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { Bot, Keyboard } from '@maxhub/max-bot-api';
 
 const token = process.env.BOT_TOKEN;
@@ -7,7 +8,6 @@ if (!token) {
 
 const bot = new Bot(token);
 
-// Кнопка запуска мини-приложения, зарегистрированного для этого бота.
 const scheduleKeyboard = Keyboard.inlineKeyboard([
   [Keyboard.button.openApp('📅 Открыть расписание', 'se15181557_bot')]
 ]);
@@ -27,7 +27,6 @@ async function sendWelcome(ctx) {
   await ctx.reply(welcomeText, { attachments: [scheduleKeyboard] });
 }
 
-// Автоматическое приветствие при запуске или возобновлении диалога.
 bot.on('bot_started', async (ctx) => {
   await sendWelcome(ctx);
 });
@@ -54,6 +53,20 @@ bot.on('message_created', async (ctx) => {
     'Пока я умею открывать расписание и подсказывать команды.\n' +
     'Нажми /start или /help.'
   );
+});
+
+// Небольшой HTTP endpoint нужен для размещения как Web Service.
+const port = Number(process.env.PORT || 3000);
+createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('ok');
+    return;
+  }
+  res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+  res.end('SPbFTU MAX bot is running');
+}).listen(port, '0.0.0.0', () => {
+  console.log(`Health server listening on port ${port}`);
 });
 
 bot.start();

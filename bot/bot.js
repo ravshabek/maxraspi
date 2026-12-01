@@ -4,12 +4,12 @@ import pg from 'pg';
 
 const { Pool } = pg;
 const token = process.env.BOT_TOKEN;
-const databaseUrl = process.env.DATABASE_URL;
 if (!token) throw new Error('BOT_TOKEN is not set.');
-if (!databaseUrl) throw new Error('DATABASE_URL is not set. Add a PostgreSQL connection string in Render Environment.');
 
 const bot = new Bot(token);
-const db = new Pool({ connectionString: databaseUrl });
+const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL }) : null;
+const memorySubscriptions = new Map();
+const memorySentReminders = new Set();
 const TEST_GROUP_ID = '19244';
 const TEST_GROUP_NAME = 'ЛПб-ИСИТ-26-1';
 const SCHEDULE_URL = `https://raw.githubusercontent.com/DeWut/raspisanie.github.io/main/data/${TEST_GROUP_ID}.json`;
@@ -33,6 +33,10 @@ const welcomeText = [
 ].join('\n');
 
 async function initDatabase() {
+  if (!db) {
+    console.warn('DATABASE_URL is not set. Using temporary in-memory subscriptions; they will be lost on restart.');
+    return;
+  }
   await db.query(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       chat_id TEXT PRIMARY KEY,
@@ -52,18 +56,64 @@ async function initDatabase() {
 }
 
 async function setSubscription(chatId, enabled) {
-  if (enabled) {
-    await db.query(
-      `INSERT INTO subscriptions (chat_id, group_id, enabled)
-       VALUES ($1, $2, TRUE)
-       ON CONFLICT (chat_id) DO UPDATE SET group_id = EXCLUDED.group_id, enabled = TRUE`,
-      [String(chatId), TEST_GROUP_ID]
-    );
-  } else {
-    await db.query(
-      'UPDATE subscriptions SET enabled = FALSE WHERE chat_id = $1',
+  const id = String(chatId);
+  if (db) {
+    if (enabled) {
+      await db.query(
+        `INSERT INTO subscriptions (chat_id, group_id, enabled)
+         VALUES ($1, $2, TRUE)
+         ON CONFLICT (chat_id) DO UPDATE SET group_id = EXCLUDED.group_id, enabled = TRUE`,
+        [id, TEST_GROUP_ID]
+      );
+    } else {
+      await db.query('UPDATE subscriptions SET enabled = FALSE WHERE chat_id = $1', [id]);
+    }
+    return;
+  }
+  if (enabled) memorySubscriptions.set(id, { chat_id: id, group_id: TEST_GROUP_ID, enabled: true });
+  else if (memorySubscriptions.has(id)) memorySubscriptions.get(id).enabled = false;
+}
+
+async function getSubscription(chatId) {
+  if (db) {
+    const result = await db.query(
+      'SELECT group_id, enabled FROM subscriptions WHERE chat_id = $1',
       [String(chatId)]
     );
+    return result.rows[0] ?? null;
+  }
+  return memorySubscriptions.get(String(chatId)) ?? null;
+}
+
+async function getEnabledSubscriptions() {
+  if (db) {
+    const result = await db.query('SELECT chat_id, group_id FROM subscriptions WHERE enabled = TRUE');
+    return result.rows;
+  }
+  return [...memorySubscriptions.values()].filter(s => s.enabled);
+}
+
+async function claimReminder(chatId, reminderKey) {
+  const id = String(chatId);
+  if (db) {
+    const result = await db.query(
+      'INSERT INTO sent_reminders (chat_id, reminder_key) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING chat_id',
+      [id, reminderKey]
+    );
+    return result.rowCount > 0;
+  }
+  const key = id + ':' + reminderKey;
+  if (memorySentReminders.has(key)) return false;
+  memorySentReminders.add(key);
+  return true;
+}
+
+async function releaseReminder(chatId, reminderKey) {
+  const id = String(chatId);
+  if (db) {
+    await db.query('DELETE FROM sent_reminders WHERE chat_id = $1 AND reminder_key = $2', [id, reminderKey]);
+  } else {
+    memorySentReminders.delete(id + ':' + reminderKey);
   }
 }
 
@@ -108,11 +158,7 @@ bot.command('notify_off', async (ctx) => {
 });
 
 bot.command('status', async (ctx) => {
-  const result = await db.query(
-    'SELECT group_id, enabled FROM subscriptions WHERE chat_id = $1',
-    [String(ctx.chat.id)]
-  );
-  const row = result.rows[0];
+  const row = await getSubscription(ctx.chat.id);
   if (!row) {
     await ctx.reply('Подписка ещё не настроена. Отправь /group, затем /notify_on.');
     return;
@@ -142,24 +188,20 @@ function weekParity(year, month, day) {
   const current = new Date(Date.UTC(year, month - 1, day, 12));
   const weekday = (current.getUTCDay() + 6) % 7;
   current.setUTCDate(current.getUTCDate() - weekday);
-  const anchor = new Date(Date.UTC(2026, 7, 31, 12)); // 31 августа 2026 — нечётная неделя
+  const anchor = new Date(Date.UTC(2026, 7, 31, 12));
   const weeks = Math.round((current - anchor) / 604800000);
   return Math.abs(weeks) % 2 === 0 ? 'нечёт' : 'чёт';
 }
 
 async function checkReminders() {
-  const now = new Date();
-  const local = moscowParts(now);
+  const local = moscowParts();
   const year = Number(local.year), month = Number(local.month), day = Number(local.day);
   const minuteOfDay = Number(local.hour) * 60 + Number(local.minute);
   const jsDay = new Date(Date.UTC(year, month - 1, day, 12)).getUTCDay();
   const dayNumber = String(jsDay === 0 ? 7 : jsDay);
   const parity = weekParity(year, month, day);
-
-  const subscriptions = await db.query(
-    'SELECT chat_id, group_id FROM subscriptions WHERE enabled = TRUE'
-  );
-  if (!subscriptions.rowCount) return;
+  const subscriptions = await getEnabledSubscriptions();
+  if (!subscriptions.length) return;
 
   const response = await fetch(SCHEDULE_URL, { signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error('Schedule fetch failed: HTTP ' + response.status);
@@ -185,19 +227,12 @@ async function checkReminders() {
       'Группа: ' + TEST_GROUP_NAME
     ].filter(Boolean).join('\n');
 
-    for (const sub of subscriptions.rows) {
-      const claimed = await db.query(
-        'INSERT INTO sent_reminders (chat_id, reminder_key) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING chat_id',
-        [sub.chat_id, reminderKey]
-      );
-      if (!claimed.rowCount) continue;
+    for (const sub of subscriptions) {
+      if (!await claimReminder(sub.chat_id, reminderKey)) continue;
       try {
         await bot.api.sendMessageToChat(Number(sub.chat_id), message);
       } catch (error) {
-        await db.query(
-          'DELETE FROM sent_reminders WHERE chat_id = $1 AND reminder_key = $2',
-          [sub.chat_id, reminderKey]
-        );
+        await releaseReminder(sub.chat_id, reminderKey);
         console.error('Reminder send failed for chat', sub.chat_id, error);
       }
     }
@@ -225,7 +260,7 @@ createServer((req, res) => {
 }).listen(port, '0.0.0.0', async () => {
   try {
     await initDatabase();
-    console.log('Database ready.');
+    console.log(db ? 'PostgreSQL database ready.' : 'Temporary in-memory mode ready (no DATABASE_URL).');
     console.log('Health server listening on port ' + port);
     bot.start();
     console.log('SPbFTU MAX bot started.');

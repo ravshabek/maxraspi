@@ -1,6 +1,6 @@
 {
   "name": "spbftu-max-schedule-bot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "start": "node bot.js"
   },
   "dependencies": {
-    "@maxhub/max-bot-api": "latest"
+    "@maxhub/max-bot-api": "latest",
+    "pg": "^8.16.3"
   }
 }

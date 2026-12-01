@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10251d">
+  <meta name="description" content="Расписание СПбГЛТУ для MAX">
+  <title>Расписание СПбГЛТУ</title>
+  <link rel="stylesheet" href="./styles.css?v=1">
+  <script src="https://st.max.ru/js/max-web-app.js"></script>
+  <script defer src="./app.js?v=1"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand-mark">ЛТ</div>
+      <div><p class="eyebrow">СПБГЛТУ</p><h1>Моё расписание</h1></div>
+      <button id="refresh" class="icon-btn" aria-label="Обновить расписание">↻</button>
+    </header>
+    <main>
+      <section class="welcome">
+        <div><p class="eyebrow" id="today-label">УЧЕБНЫЙ ДЕНЬ</p><h2 id="greeting">Привет!</h2></div>
+        <label class="group-select"><span>Группа</span><select id="group"></select></label>
+      </section>
+      <section class="summary" aria-live="polite">
+        <span class="summary-kicker">СЕГОДНЯ</span>
+        <strong id="summary-title">Загружаем расписание…</strong>
+        <span id="summary-subtitle">Подключаемся к базе расписания</span>
+      </section>
+      <nav class="tabs" aria-label="Вид расписания">
+        <button class="tab active" id="today-tab">По дням</button>
+        <button class="tab" id="week-tab">На неделю</button>
+      </nav>
+      <section id="day-view">
+        <div class="day-nav">
+          <button class="icon-btn" id="day-prev" aria-label="Предыдущий день">‹</button>
+          <div><p class="eyebrow">ВЫБРАННАЯ ДАТА</p><h2 id="day-title">Сегодня</h2></div>
+          <button class="icon-btn" id="day-next" aria-label="Следующий день">›</button>
+        </div>
+        <div id="lessons" class="lessons"><p class="muted">Загрузка…</p></div>
+      </section>
+      <section id="week-view" hidden>
+        <div class="day-nav">
+          <button class="icon-btn" id="week-prev" aria-label="Предыдущая неделя">‹</button>
+          <div><p class="eyebrow">НЕДЕЛЯ</p><h2 id="week-title">—</h2></div>
+          <button class="icon-btn" id="week-next" aria-label="Следующая неделя">›</button>
+        </div>
+        <div id="week-lessons" class="week-list"></div>
+      </section>
+      <p class="source">Источник данных: <a href="https://eios.spbftu.ru/Rasp/" target="_blank" rel="noopener">ЕИОС СПбГЛТУ</a></p>
+      <p id="status" class="status" role="status"></p>
+    </main>
+  </div>
+</body>
+</html>

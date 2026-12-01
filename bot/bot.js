@@ -1,12 +1,16 @@
-import { Bot } from '@maxhub/max-bot-api';
+import { Bot, Keyboard } from '@maxhub/max-bot-api';
 
 const token = process.env.BOT_TOKEN;
 if (!token) {
   throw new Error('BOT_TOKEN is not set. Add it to the hosting service environment variables.');
 }
 
-const MINI_APP_URL = 'https://ravshabek.github.io/maxraspi/';
 const bot = new Bot(token);
+
+// Кнопка запуска мини-приложения, зарегистрированного для этого бота.
+const scheduleKeyboard = Keyboard.inlineKeyboard([
+  [Keyboard.button.openApp('📅 Открыть расписание', 'se15181557_bot')]
+]);
 
 const welcomeText = [
   '🌲 Добро пожаловать в бот расписания СПбГЛТУ!',
@@ -19,41 +23,19 @@ const welcomeText = [
   'Нажми кнопку ниже, чтобы открыть расписание.'
 ].join('\n');
 
-const keyboard = {
-  attachments: [
-    {
-      type: 'inline_keyboard',
-      payload: {
-        buttons: [
-          [
-            {
-              type: 'open_app',
-              text: '📅 Открыть расписание',
-              web_app: 'se15181557_bot'
-            }
-          ]
-        ]
-      }
-    }
-  ]
-};
-
 async function sendWelcome(ctx) {
-  await ctx.api.sendMessageToChat(ctx.chat.id, welcomeText, keyboard);
+  await ctx.reply(welcomeText, { attachments: [scheduleKeyboard] });
 }
 
-// Срабатывает, когда пользователь впервые запускает бота
-// или возобновляет общение с ним.
+// Автоматическое приветствие при запуске или возобновлении диалога.
 bot.on('bot_started', async (ctx) => {
   await sendWelcome(ctx);
 });
 
-// Команда /start
 bot.command('start', async (ctx) => {
   await sendWelcome(ctx);
 });
 
-// Команда /help
 bot.command('help', async (ctx) => {
   await ctx.reply(
     '🌲 Помощь по боту расписания СПбГЛТУ\n\n' +
@@ -63,10 +45,9 @@ bot.command('help', async (ctx) => {
   );
 });
 
-// Ответ на обычные сообщения
 bot.on('message_created', async (ctx) => {
-  const text = ctx.message?.body?.text?.trim() ?? '';
-  if (!text || text.startsWith('/')) return;
+  const messageText = ctx.message?.body?.text?.trim() ?? '';
+  if (!messageText || messageText.startsWith('/')) return;
 
   await ctx.reply(
     'Я бот расписания СПбГЛТУ 🌲\n' +

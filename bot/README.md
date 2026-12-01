@@ -12,11 +12,11 @@ Environment variables:
 
 - `BOT_TOKEN`: MAX bot token
 - `NODE_EXTRA_CA_CERTS`: `./russian_trusted_root_ca.pem`
-- `DATABASE_URL`: PostgreSQL connection URL
+- `DATABASE_URL`: optional PostgreSQL connection URL for persistent subscriptions
 
-The bot creates its tables automatically at startup.
+The bot creates its PostgreSQL tables automatically when `DATABASE_URL` is set. Without it, the pilot uses temporary in-memory subscriptions, which are lost on restart or spin-down.
 
-## PostgreSQL
+## PostgreSQL persistence
 
 Create a PostgreSQL database and copy its connection URL into the Render web service as `DATABASE_URL`. If the database is on Render in the same region, use its Internal Database URL. Never commit the connection URL or share it in chat.
 
@@ -34,7 +34,7 @@ Commands in MAX:
 - `/status` — inspect subscription state
 - `/help` — command list
 
-Subscriptions and sent-reminder keys are stored in PostgreSQL. The scheduler checks every 30 seconds and sends reminders using the MAX Bot API.
+Subscriptions and sent-reminder keys are stored in PostgreSQL when configured. The scheduler checks every 30 seconds and sends reminders using the MAX Bot API.
 
 The schedule is fetched from the public schedule JSON maintained in the source schedule repository. Week parity follows the schedule site's 31 August 2026 anchor.
 
@@ -53,6 +53,6 @@ npm install
 curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o russian_trusted_root_ca.pem
 ```
 
-Set `BOT_TOKEN`, `DATABASE_URL`, and `NODE_EXTRA_CA_CERTS=./russian_trusted_root_ca.pem`, then run `npm start`.
+Set `BOT_TOKEN`, optionally `DATABASE_URL`, and `NODE_EXTRA_CA_CERTS=./russian_trusted_root_ca.pem`, then run `npm start`.
 
 Never put real secrets in source files or commit them to GitHub.

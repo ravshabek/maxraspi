@@ -1,55 +1,52 @@
 <!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10251d">
-  <meta name="description" content="Расписание СПбГЛТУ для MAX">
-  <title>Расписание СПбГЛТУ</title>
-  <link rel="stylesheet" href="./styles.css?v=1">
-  <script src="https://st.max.ru/js/max-web-app.js"></script>
-  <script defer src="./app.js?v=1"></script>
-</head>
-<body>
-  <div class="app">
-    <header class="top">
-      <div class="brand-mark">ЛТ</div>
-      <div><p class="eyebrow">СПБГЛТУ</p><h1>Моё расписание</h1></div>
-      <button id="refresh" class="icon-btn" aria-label="Обновить расписание">↻</button>
-    </header>
-    <main>
-      <section class="welcome">
-        <div><p class="eyebrow" id="today-label">УЧЕБНЫЙ ДЕНЬ</p><h2 id="greeting">Привет!</h2></div>
-        <label class="group-select"><span>Группа</span><select id="group"></select></label>
-      </section>
-      <section class="summary" aria-live="polite">
-        <span class="summary-kicker">СЕГОДНЯ</span>
-        <strong id="summary-title">Загружаем расписание…</strong>
-        <span id="summary-subtitle">Подключаемся к базе расписания</span>
-      </section>
-      <nav class="tabs" aria-label="Вид расписания">
-        <button class="tab active" id="today-tab">По дням</button>
-        <button class="tab" id="week-tab">На неделю</button>
-      </nav>
-      <section id="day-view">
-        <div class="day-nav">
-          <button class="icon-btn" id="day-prev" aria-label="Предыдущий день">‹</button>
-          <div><p class="eyebrow">ВЫБРАННАЯ ДАТА</p><h2 id="day-title">Сегодня</h2></div>
-          <button class="icon-btn" id="day-next" aria-label="Следующий день">›</button>
-        </div>
-        <div id="lessons" class="lessons"><p class="muted">Загрузка…</p></div>
-      </section>
-      <section id="week-view" hidden>
-        <div class="day-nav">
-          <button class="icon-btn" id="week-prev" aria-label="Предыдущая неделя">‹</button>
-          <div><p class="eyebrow">НЕДЕЛЯ</p><h2 id="week-title">—</h2></div>
-          <button class="icon-btn" id="week-next" aria-label="Следующая неделя">›</button>
-        </div>
-        <div id="week-lessons" class="week-list"></div>
-      </section>
-      <p class="source">Источник данных: <a href="https://eios.spbftu.ru/Rasp/" target="_blank" rel="noopener">ЕИОС СПбГЛТУ</a></p>
-      <p id="status" class="status" role="status"></p>
-    </main>
-  </div>
-</body>
-</html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173d2e"><title>Расписание СПбГЛТУ</title>
+<script src="https://st.max.ru/js/max-web-app.js"></script>
+<style>
+:root{--bg:#f4f7f2;--card:#fff;--ink:#17251d;--muted:#718076;--line:#e1e9e1;--green:#246344;--soft:#eaf2e9}
+:root[data-theme=dark]{--bg:#101b16;--card:#192820;--ink:#e8f0e9;--muted:#a3b3a8;--line:#2b4035;--green:#8bc49d;--soft:#263d30}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif}
+.app{max-width:760px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:20px}.brand{font-weight:850;font-size:19px}.muted{color:var(--muted)}
+button,select{font:inherit}button{border:0;border-radius:12px;padding:10px 14px;background:var(--green);color:white;font-weight:700}button.alt{background:var(--soft);color:var(--ink)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
+h1{font-size:23px;margin:4px 0 12px}.small{font-size:12px;color:var(--muted)}
+select{width:100%;padding:13px;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink)}
+.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1;background:var(--soft);color:var(--ink)}.tabs button.active{background:var(--green);color:#fff}
+.lesson{display:grid;grid-template-columns:94px 1fr;gap:12px;padding:13px 0;border-top:1px solid var(--line)}.lesson:first-child{border-top:0}
+.time{font-weight:800;color:var(--green)}.lesson h3{margin:0 0 4px;font-size:15px}.lesson p{margin:2px 0;color:var(--muted);font-size:13px}
+.day{font-weight:800;margin-bottom:8px}.status{padding:12px;border-radius:12px;background:var(--soft);color:var(--muted);font-size:13px}
+a{color:var(--green)}@media(min-width:620px){.week{display:grid;grid-template-columns:1fr 1fr;gap:12px}.week .panel{margin:0}}
+</style></head>
+<body><div class="app">
+<header><div><div class="brand">🌲 СПбГЛТУ · Расписание</div><div class="small">Мини-приложение для MAX</div></div><button id="refresh" class="alt">↻</button></header>
+<section class="panel"><div class="small" id="greeting">ТВОЁ РАСПИСАНИЕ</div><h1 id="heading">Выбери группу</h1><label class="small" for="group">Учебная группа</label><select id="group"><option value="">Загрузка списка групп…</option></select>
+<div class="tabs"><button id="today" class="active">На день</button><button id="week">На неделю</button></div><div class="bar"><span class="small" id="updated"></span><span class="small" id="weekno"></span></div></section>
+<div id="status" class="status">Загружаем список групп…</div><main id="schedule"></main>
+<p class="small">Источник: <a href="https://eios.spbftu.ru/Rasp/" target="_blank" rel="noopener">ЕИОС СПбГЛТУ</a>.</p>
+</div>
+<script>
+(()=>{'use strict';
+const ROOT='https://raw.githubusercontent.com/DeWut/raspisanie.github.io/main/data/',$=id=>document.getElementById(id);
+let groupData=null,mode='today';
+const dayNum=d=>(d.getUTCDay()+6)%7+1;
+const moscowToday=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);return new Date(Date.UTC(p[0],p[1]-1,p[2],12))};
+const monday=d=>{const x=new Date(d);x.setUTCDate(x.getUTCDate()-dayNum(x)+1);return x};
+const odd=d=>{const a=monday(d),b=monday(new Date(Date.UTC(2026,7,31,12)));return Math.abs(Math.floor((a-b)/604800000))%2===0};
+const dateLabel=d=>new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(d);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function setStatus(s){$('status').textContent=s}
+async function loadGroup(id){if(!id)return;setStatus('Загружаем расписание…');$('schedule').innerHTML='';
+try{const r=await fetch(ROOT+encodeURIComponent(id)+'.json',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);groupData=await r.json();localStorage.setItem('spbftu-max-group',id);$('heading').textContent=groupData.name||'Расписание';$('updated').textContent=groupData.updated?'Обновлено: '+groupData.updated:'';setStatus('Расписание загружено');render()}catch(e){setStatus('Не удалось загрузить расписание. Попробуй обновить.');console.error(e)}}
+function lesson(l){return '<div class="lesson"><div class="time">'+esc(l.start)+'–'+esc(l.end)+'</div><div><h3>'+esc(l.name)+'</h3><p>'+esc(l.teacher||'Преподаватель не указан')+'</p><p>'+esc(l.room||'Аудитория не указана')+'</p></div></div>'}
+function render(){if(!groupData)return;const base=moscowToday(),days=mode==='today'?[base]:Array.from({length:6},(_,i)=>{const d=monday(base);d.setUTCDate(d.getUTCDate()+i);return d});
+$('weekno').textContent='Неделя: '+(odd(base)?'нечётная':'чётная');$('schedule').className=mode==='week'?'week':'';
+$('schedule').innerHTML=days.map(d=>{const parity=odd(d)?'нечёт':'чёт';const ls=(groupData.lessons?.[String(dayNum(d))]||[]).filter(l=>l.name&&l.name!=='Загрузка…'&&(l.week==='*'||l.week===parity)).sort((a,b)=>a.start.localeCompare(b.start));return '<section class="panel"><div class="day">'+esc(dateLabel(d))+'</div>'+(ls.length?ls.map(lesson).join(''):'<p class="small">Занятий нет</p>')+'</section>'}).join('')}
+async function init(){try{const r=await fetch(ROOT+'groups.json',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const list=await r.json(),groups=list.filter(g=>/^\d+$/.test(String(g.id)));$('group').innerHTML='<option value="">Выбери группу</option>'+groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');const saved=localStorage.getItem('spbftu-max-group');if(saved&&groups.some(g=>String(g.id)===saved)){$('group').value=saved;await loadGroup(saved)}else setStatus('Выбери свою группу, чтобы увидеть занятия.')}catch(e){setStatus('Не удалось загрузить список групп. Проверь интернет.');console.error(e)}}
+$('group').addEventListener('change',e=>loadGroup(e.target.value));$('refresh').addEventListener('click',()=>loadGroup($('group').value));
+$('today').addEventListener('click',()=>{mode='today';$('today').classList.add('active');$('week').classList.remove('active');render()});
+$('week').addEventListener('click',()=>{mode='week';$('week').classList.add('active');$('today').classList.remove('active');render()});
+const max=window.WebApp;if(max){try{max.ready?.();max.expand?.();if(max.user?.first_name)$('greeting').textContent='Привет, '+max.user.first_name+'!'}catch(e){console.debug(e)}}init();
+})();
+</script></body></html>

@@ -1,66 +1,58 @@
 # MAX bot backend
 
-This folder contains the Node.js backend for the SPbFTU schedule bot.
+Node.js backend for the SPbFTU schedule bot.
 
-## Requirements
-
-- Node.js 20 or newer
-- A bot token from the MAX developer platform
-- The Russian Trusted Root CA certificate required by MAX Bot API
-
-## Render deployment
-
-Set:
+## Render service
 
 - Root Directory: `bot`
 - Build Command: `npm install && curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o russian_trusted_root_ca.pem`
 - Start Command: `npm start`
 
-Add these Environment Variables in Render:
+Environment variables:
 
-- `BOT_TOKEN`: your MAX bot token
+- `BOT_TOKEN`: MAX bot token
 - `NODE_EXTRA_CA_CERTS`: `./russian_trusted_root_ca.pem`
+- `DATABASE_URL`: PostgreSQL connection URL
 
-The certificate is downloaded from the official certificate distribution host during build. Node.js uses it to validate MAX API TLS connections. Do not disable TLS certificate validation.
+The bot creates its tables automatically at startup.
 
-## Run locally
+## PostgreSQL
+
+Create a PostgreSQL database and copy its connection URL into the Render web service as `DATABASE_URL`. If the database is on Render in the same region, use its Internal Database URL. Never commit the connection URL or share it in chat.
+
+Note: Render's free PostgreSQL databases expire after 30 days. Choose a database provider and plan with retention appropriate for your project.
+
+## Reminder pilot
+
+The first reminder pilot is configured for group `ЛПб-ИСИТ-26-1` (schedule ID `19244`).
+
+Commands in MAX:
+
+- `/group` — set the pilot group
+- `/notify_on` — enable reminders 10 minutes before lessons
+- `/notify_off` — disable reminders
+- `/status` — inspect subscription state
+- `/help` — command list
+
+Subscriptions and sent-reminder keys are stored in PostgreSQL. The scheduler checks every 30 seconds and sends reminders using the MAX Bot API.
+
+The schedule is fetched from the public schedule JSON maintained in the source schedule repository. Week parity follows the schedule site's 31 August 2026 anchor.
+
+## Important hosting limitation
+
+Render Free web services spin down after inactivity and can restart at any time. A sleeping service cannot run its in-process reminder loop reliably. Use an always-on service for dependable real-time reminders; the free service is suitable only for development/testing. Render Free Postgres also expires after 30 days.
+
+## TLS certificate
+
+The Build Command downloads the Russian Trusted Root CA certificate. Node.js uses it through `NODE_EXTRA_CA_CERTS` to validate TLS connections to MAX. Do not disable TLS certificate validation.
+
+## Local run
 
 ```bash
-cd bot
 npm install
-```
-
-Download the Russian Trusted Root CA certificate:
-
-```bash
 curl -fsSL https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt -o russian_trusted_root_ca.pem
 ```
 
-Set `BOT_TOKEN` and `NODE_EXTRA_CA_CERTS=./russian_trusted_root_ca.pem`, then run:
+Set `BOT_TOKEN`, `DATABASE_URL`, and `NODE_EXTRA_CA_CERTS=./russian_trusted_root_ca.pem`, then run `npm start`.
 
-```bash
-npm start
-```
-
-On Windows PowerShell, for a temporary local run:
-
-```powershell
-$env:BOT_TOKEN="YOUR_TOKEN"
-$env:NODE_EXTRA_CA_CERTS="./russian_trusted_root_ca.pem"
-npm start
-```
-
-Do not put the real token in source files or commit it to GitHub.
-
-## Events and commands
-
-- `bot_started` — sends the welcome message when a user starts or resumes the bot
-- `/start` — sends the welcome message
-- `/help` — explains the available commands
-- ordinary text — explains what the bot can currently do
-
-The welcome message includes an `open_app` button for the MAX mini-app. The mini-app must be registered for this bot in the MAX developer settings.
-
-## Hosting
-
-Deploy this folder as a persistent Node.js service. GitHub Pages only hosts the static mini-app; it does not run this bot process.
+Never put real secrets in source files or commit them to GitHub.

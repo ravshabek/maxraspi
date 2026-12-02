@@ -10,31 +10,46 @@ const bot = new Bot(token);
 const db = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL }) : null;
 const memorySubscriptions = new Map();
 const memorySentReminders = new Set();
-const TEST_GROUP_ID = '19244';
-const TEST_GROUP_NAME = 'ЛПб-ИСИТ-26-1';
-const SCHEDULE_URL = `https://raw.githubusercontent.com/DeWut/raspisanie.github.io/main/data/${TEST_GROUP_ID}.json`;
+const pendingGroupChoice = new Set();
+
+const DATA_BASE = 'https://raw.githubusercontent.com/DeWut/raspisanie.github.io/main/data';
+const GROUPS_URL = DATA_BASE + '/groups.json';
+const SCHEDULE_URL = id => DATA_BASE + '/' + encodeURIComponent(id) + '.json';
+const APP_URL = 'https://ravshabek.github.io/maxraspi/';
+
 const scheduleKeyboard = Keyboard.inlineKeyboard([
   [Keyboard.button.openApp('📅 Открыть расписание', 'se15181557_bot')]
 ]);
 
-const welcomeText = [
-  '🌲 Добро пожаловать в бот расписания СПбГЛТУ!',
-  '',
-  'Сейчас доступен тест уведомлений для группы ' + TEST_GROUP_NAME + '.',
-  '',
-  'Команды:',
-  '/group — выбрать тестовую группу',
-  '/notify_on — включить напоминания за 10 минут',
-  '/notify_off — отключить напоминания',
-  '/status — проверить настройки',
-  '/help — помощь',
-  '',
-  'Расписание также доступно в мини-приложении.'
-].join('\n');
+const normaliseGroupName = value => String(value ?? '')
+  .trim()
+  .replaceAll('ё', 'е')
+  .replaceAll('Ё', 'Е')
+  .replace(/\\s+/g, '')
+  .toLocaleUpperCase('ru-RU');
+
+let groupsCache = null;
+let groupsCacheAt = 0;
+
+async function getGroups(force = false) {
+  if (!force && groupsCache && Date.now() - groupsCacheAt < 5 * 60_000) return groupsCache;
+  const response = await fetch(GROUPS_URL, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error('Could not load groups list: HTTP ' + response.status);
+  const data = await response.json();
+  groupsCache = data.filter(item => /^\\d+$/.test(String(item.id)) && item.name);
+  groupsCacheAt = Date.now();
+  return groupsCache;
+}
+
+async function findGroup(input) {
+  const groups = await getGroups();
+  const key = normaliseGroupName(input);
+  return groups.find(group => normaliseGroupName(group.name) === key) ?? null;
+}
 
 async function initDatabase() {
   if (!db) {
-    console.warn('DATABASE_URL is not set. Using temporary in-memory subscriptions; they will be lost on restart.');
+    console.warn('DATABASE_URL is not set. Subscriptions are temporary and will be lost on restart.');
     return;
   }
   await db.query(`
@@ -55,23 +70,30 @@ async function initDatabase() {
   `);
 }
 
-async function setSubscription(chatId, enabled) {
+async function saveGroup(chatId, group) {
   const id = String(chatId);
   if (db) {
-    if (enabled) {
-      await db.query(
-        `INSERT INTO subscriptions (chat_id, group_id, enabled)
-         VALUES ($1, $2, TRUE)
-         ON CONFLICT (chat_id) DO UPDATE SET group_id = EXCLUDED.group_id, enabled = TRUE`,
-        [id, TEST_GROUP_ID]
-      );
-    } else {
-      await db.query('UPDATE subscriptions SET enabled = FALSE WHERE chat_id = $1', [id]);
-    }
+    await db.query(
+      `INSERT INTO subscriptions (chat_id, group_id, enabled)
+       VALUES ($1, $2, TRUE)
+       ON CONFLICT (chat_id) DO UPDATE
+       SET group_id = EXCLUDED.group_id, enabled = TRUE`,
+      [id, String(group.id)]
+    );
     return;
   }
-  if (enabled) memorySubscriptions.set(id, { chat_id: id, group_id: TEST_GROUP_ID, enabled: true });
-  else if (memorySubscriptions.has(id)) memorySubscriptions.get(id).enabled = false;
+  const old = memorySubscriptions.get(id);
+  memorySubscriptions.set(id, { chat_id: id, group_id: String(group.id), enabled: old?.enabled ?? false });
+}
+
+async function setNotifications(chatId, enabled) {
+  const id = String(chatId);
+  if (db) {
+    await db.query('UPDATE subscriptions SET enabled = $2 WHERE chat_id = $1', [id, enabled]);
+    return;
+  }
+  const sub = memorySubscriptions.get(id);
+  if (sub) sub.enabled = enabled;
 }
 
 async function getSubscription(chatId) {
@@ -90,7 +112,7 @@ async function getEnabledSubscriptions() {
     const result = await db.query('SELECT chat_id, group_id FROM subscriptions WHERE enabled = TRUE');
     return result.rows;
   }
-  return [...memorySubscriptions.values()].filter(s => s.enabled);
+  return [...memorySubscriptions.values()].filter(sub => sub.enabled);
 }
 
 async function claimReminder(chatId, reminderKey) {
@@ -118,61 +140,105 @@ async function releaseReminder(chatId, reminderKey) {
 }
 
 async function sendWelcome(ctx) {
-  await ctx.reply(welcomeText, { attachments: [scheduleKeyboard] });
+  await ctx.reply(
+    '🌲 Добро пожаловать в бот расписания СПбГЛТУ!\\n\\n' +
+    'Выбери свою группу командой /group, затем включи напоминания через /notify_on.\\n\\n' +
+    'Напоминания приходят за 10 минут до пары.\\n' +
+    'Команды: /group, /notify_on, /notify_off, /status, /help',
+    { attachments: [scheduleKeyboard] }
+  );
 }
 
 bot.on('bot_started', sendWelcome);
 bot.command('start', sendWelcome);
 
-bot.command('help', async (ctx) => {
+bot.command('help', async ctx => {
   await ctx.reply(
-    '🌲 Команды бота:\n' +
-    '/group — выбрать тестовую группу ' + TEST_GROUP_NAME + '\n' +
-    '/notify_on — включить уведомления за 10 минут до пары\n' +
-    '/notify_off — отключить уведомления\n' +
-    '/status — состояние подписки'
+    '🌲 Помощь по боту\\n\\n' +
+    '/group — выбрать или изменить свою группу\\n' +
+    '/notify_on — включить напоминания за 10 минут\\n' +
+    '/notify_off — отключить напоминания\\n' +
+    '/status — посмотреть группу и настройки\\n' +
+    '/help — показать эту справку\\n\\n' +
+    'Чтобы выбрать группу, отправь /group, а затем точное название, например ЛПб-ИСиТ-26-1.'
   );
 });
 
-bot.command('group', async (ctx) => {
-  await setSubscription(ctx.chatId, false);
+bot.command('group', async ctx => {
+  const text = ctx.message?.body?.text?.trim() ?? '';
+  const requestedName = text.replace(/^\\/group(?:@\\w+)?\\s*/i, '').trim();
+  if (requestedName) {
+    const group = await findGroup(requestedName);
+    if (!group) {
+      await ctx.reply('Не нашёл такую группу. Проверь написание или отправь /group, чтобы выбрать её отдельным сообщением.');
+      return;
+    }
+    await saveGroup(ctx.chatId, group);
+    pendingGroupChoice.delete(String(ctx.chatId));
+    await ctx.reply(
+      '✅ Группа сохранена: ' + group.name + '\\n' +
+      'Теперь включи напоминания командой /notify_on. Изменить группу можно через /group.'
+    );
+    return;
+  }
+  pendingGroupChoice.add(String(ctx.chatId));
   await ctx.reply(
-    'Группа для тестирования установлена: ' + TEST_GROUP_NAME +
-    '. Чтобы включить напоминания, отправь /notify_on.'
+    '🎓 Напиши название своей группы следующим сообщением.\\n' +
+    'Например: ЛПб-ИСиТ-26-1\\n\\n' +
+    'Я проверю её по списку групп университета.'
   );
 });
 
-bot.command('notify_on', async (ctx) => {
-  await setSubscription(ctx.chatId, true);
-  await ctx.reply(
-    '🔔 Напоминания включены!\n' +
-    'Группа: ' + TEST_GROUP_NAME + '\n' +
-    'Буду писать за 10 минут до начала каждой пары.\n' +
-    'Отключить можно командой /notify_off.'
-  );
+bot.command('notify_on', async ctx => {
+  const sub = await getSubscription(ctx.chatId);
+  if (!sub) {
+    await ctx.reply('Сначала выбери группу: отправь /group, затем напиши её название.');
+    return;
+  }
+  await setNotifications(ctx.chatId, true);
+  const groups = await getGroups();
+  const group = groups.find(item => String(item.id) === String(sub.group_id));
+  await ctx.reply('🔔 Напоминания включены!\\nГруппа: ' + (group?.name ?? sub.group_id) + '\\nБуду писать за 10 минут до начала каждой пары.\\nОтключить: /notify_off');
 });
 
-bot.command('notify_off', async (ctx) => {
-  await setSubscription(ctx.chatId, false);
+bot.command('notify_off', async ctx => {
+  await setNotifications(ctx.chatId, false);
   await ctx.reply('🔕 Напоминания отключены. Включить снова: /notify_on');
 });
 
-bot.command('status', async (ctx) => {
-  const row = await getSubscription(ctx.chatId);
-  if (!row) {
-    await ctx.reply('Подписка ещё не настроена. Отправь /group, затем /notify_on.');
+bot.command('status', async ctx => {
+  const sub = await getSubscription(ctx.chatId);
+  if (!sub) {
+    await ctx.reply('Группа ещё не выбрана. Отправь /group.');
     return;
   }
+  const groups = await getGroups();
+  const group = groups.find(item => String(item.id) === String(sub.group_id));
   await ctx.reply(
-    'Текущая группа: ' + TEST_GROUP_NAME + '\n' +
-    'Напоминания: ' + (row.enabled ? 'включены 🔔' : 'выключены 🔕')
+    '🎓 Группа: ' + (group?.name ?? sub.group_id) + '\\n' +
+    '🔔 Напоминания: ' + (sub.enabled ? 'включены' : 'выключены')
   );
 });
 
-bot.on('message_created', async (ctx) => {
+bot.on('message_created', async ctx => {
   const messageText = ctx.message?.body?.text?.trim() ?? '';
   if (!messageText || messageText.startsWith('/')) return;
-  await ctx.reply('Я бот расписания СПбГЛТУ 🌲\nИспользуй /help, чтобы увидеть команды.');
+  const chatId = String(ctx.chatId);
+  if (pendingGroupChoice.has(chatId)) {
+    const group = await findGroup(messageText);
+    if (!group) {
+      await ctx.reply('Не нашёл группу «' + messageText + '». Попробуй ещё раз или отправь /help.');
+      return;
+    }
+    await saveGroup(ctx.chatId, group);
+    pendingGroupChoice.delete(chatId);
+    await ctx.reply(
+      '✅ Отлично! Твоя группа: ' + group.name + '\\n' +
+      'Теперь отправь /notify_on, чтобы получать напоминания за 10 минут до пары.'
+    );
+    return;
+  }
+  await ctx.reply('Я бот расписания СПбГЛТУ 🌲\\nИспользуй /help, чтобы увидеть команды.');
 });
 
 function moscowParts(date = new Date()) {
@@ -181,7 +247,7 @@ function moscowParts(date = new Date()) {
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   }).formatToParts(date);
-  return Object.fromEntries(parts.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+  return Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
 }
 
 function weekParity(year, month, day) {
@@ -191,6 +257,17 @@ function weekParity(year, month, day) {
   const anchor = new Date(Date.UTC(2026, 7, 31, 12));
   const weeks = Math.round((current - anchor) / 604800000);
   return Math.abs(weeks) % 2 === 0 ? 'нечёт' : 'чёт';
+}
+
+const scheduleCache = new Map();
+async function getSchedule(groupId) {
+  const cached = scheduleCache.get(String(groupId));
+  if (cached && Date.now() - cached.at < 60_000) return cached.data;
+  const response = await fetch(SCHEDULE_URL(groupId), { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error('Schedule ' + groupId + ' fetch failed: HTTP ' + response.status);
+  const data = await response.json();
+  scheduleCache.set(String(groupId), { at: Date.now(), data });
+  return data;
 }
 
 async function checkReminders() {
@@ -203,32 +280,40 @@ async function checkReminders() {
   const subscriptions = await getEnabledSubscriptions();
   if (!subscriptions.length) return;
 
-  const response = await fetch(SCHEDULE_URL, { signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error('Schedule fetch failed: HTTP ' + response.status);
-  const schedule = await response.json();
-  const lessons = schedule.lessons?.[dayNumber] ?? [];
+  const schedules = new Map();
+  for (const sub of subscriptions) {
+    const groupId = String(sub.group_id);
+    if (!schedules.has(groupId)) {
+      try { schedules.set(groupId, await getSchedule(groupId)); }
+      catch (error) {
+        console.error('Could not load schedule for group', groupId, error);
+        schedules.set(groupId, null);
+      }
+    }
+    const schedule = schedules.get(groupId);
+    if (!schedule) continue;
 
-  for (const lesson of lessons) {
-    if (!lesson.name || lesson.name === 'Загрузка…') continue;
-    if (lesson.week !== '*' && lesson.week !== parity) continue;
-    const [hour, minute] = lesson.start.split(':').map(Number);
-    const startMinute = hour * 60 + minute;
-    if (minuteOfDay !== startMinute - 10) continue;
+    const lessons = schedule.lessons?.[dayNumber] ?? [];
+    for (const lesson of lessons) {
+      if (!lesson.name || lesson.name === 'Загрузка…' || !lesson.start) continue;
+      if (lesson.week !== '*' && lesson.week !== parity) continue;
+      const [hour, minute] = lesson.start.split(':').map(Number);
+      const startMinute = hour * 60 + minute;
+      if (minuteOfDay !== startMinute - 10) continue;
 
-    const reminderKey = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}:${lesson.pair}:${lesson.start}:${lesson.name}`;
-    const message = [
-      '🔔 Через 10 минут начинается пара!',
-      '',
-      '📚 ' + lesson.name,
-      '🕒 ' + lesson.start + '–' + lesson.end,
-      '📍 ' + (lesson.room || 'Аудитория не указана'),
-      lesson.teacher ? '👨‍🏫 ' + lesson.teacher : '',
-      '',
-      'Группа: ' + TEST_GROUP_NAME
-    ].filter(Boolean).join('\n');
-
-    for (const sub of subscriptions) {
+      const reminderKey = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}:${groupId}:${lesson.pair}:${lesson.start}:${lesson.name}`;
       if (!await claimReminder(sub.chat_id, reminderKey)) continue;
+      const message = [
+        '🔔 Через 10 минут начинается пара!',
+        '',
+        '📚 ' + lesson.name,
+        '🕒 ' + lesson.start + '–' + lesson.end,
+        '📍 ' + (lesson.room || 'Аудитория не указана'),
+        lesson.teacher ? '👨‍🏫 ' + lesson.teacher : '',
+        '',
+        '🎓 Группа: ' + (schedule.name || groupId)
+      ].filter(Boolean).join('\\n');
+
       try {
         await bot.api.sendMessageToChat(Number(sub.chat_id), message);
       } catch (error) {
@@ -239,6 +324,10 @@ async function checkReminders() {
   }
 }
 
+bot.catch((error, ctx) => {
+  console.error('MAX update handler failed:', ctx.update?.update_type, error);
+});
+
 let reminderCheckRunning = false;
 setInterval(async () => {
   if (reminderCheckRunning) return;
@@ -246,7 +335,7 @@ setInterval(async () => {
   try { await checkReminders(); }
   catch (error) { console.error('Reminder check failed:', error); }
   finally { reminderCheckRunning = false; }
-}, 30000);
+}, 30_000);
 
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {

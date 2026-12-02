@@ -75,15 +75,15 @@ async function saveGroup(chatId, group) {
   if (db) {
     await db.query(
       `INSERT INTO subscriptions (chat_id, group_id, enabled)
-       VALUES ($1, $2, TRUE)
+       VALUES ($1, $2, FALSE)
        ON CONFLICT (chat_id) DO UPDATE
-       SET group_id = EXCLUDED.group_id, enabled = TRUE`,
+       SET group_id = EXCLUDED.group_id, enabled = FALSE`,
       [id, String(group.id)]
     );
     return;
   }
   const old = memorySubscriptions.get(id);
-  memorySubscriptions.set(id, { chat_id: id, group_id: String(group.id), enabled: old?.enabled ?? false });
+  memorySubscriptions.set(id, { chat_id: id, group_id: String(group.id), enabled: false });
 }
 
 async function setNotifications(chatId, enabled) {

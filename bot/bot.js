@@ -25,7 +25,7 @@ const normaliseGroupName = value => String(value ?? '')
   .trim()
   .replaceAll('ё', 'е')
   .replaceAll('Ё', 'Е')
-  .replace(/\\s+/g, '')
+  .replace(/\s+/g, '')
   .toLocaleUpperCase('ru-RU');
 
 let groupsCache = null;
@@ -36,7 +36,7 @@ async function getGroups(force = false) {
   const response = await fetch(GROUPS_URL, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Could not load groups list: HTTP ' + response.status);
   const data = await response.json();
-  groupsCache = data.filter(item => /^\\d+$/.test(String(item.id)) && item.name);
+  groupsCache = data.filter(item => /^\d+$/.test(String(item.id)) && item.name);
   groupsCacheAt = Date.now();
   return groupsCache;
 }
@@ -141,9 +141,9 @@ async function releaseReminder(chatId, reminderKey) {
 
 async function sendWelcome(ctx) {
   await ctx.reply(
-    '🌲 Добро пожаловать в бот расписания СПбГЛТУ!\\n\\n' +
-    'Выбери свою группу командой /group, затем включи напоминания через /notify_on.\\n\\n' +
-    'Напоминания приходят за 10 минут до пары.\\n' +
+    '🌲 Добро пожаловать в бот расписания СПбГЛТУ!\n\n' +
+    'Выбери свою группу командой /group, затем включи напоминания через /notify_on.\n\n' +
+    'Напоминания приходят за 10 минут до пары.\n' +
     'Команды: /group, /notify_on, /notify_off, /status, /help',
     { attachments: [scheduleKeyboard] }
   );
@@ -154,19 +154,19 @@ bot.command('start', sendWelcome);
 
 bot.command('help', async ctx => {
   await ctx.reply(
-    '🌲 Помощь по боту\\n\\n' +
-    '/group — выбрать или изменить свою группу\\n' +
-    '/notify_on — включить напоминания за 10 минут\\n' +
-    '/notify_off — отключить напоминания\\n' +
-    '/status — посмотреть группу и настройки\\n' +
-    '/help — показать эту справку\\n\\n' +
+    '🌲 Помощь по боту\n\n' +
+    '/group — выбрать или изменить свою группу\n' +
+    '/notify_on — включить напоминания за 10 минут\n' +
+    '/notify_off — отключить напоминания\n' +
+    '/status — посмотреть группу и настройки\n' +
+    '/help — показать эту справку\n\n' +
     'Чтобы выбрать группу, отправь /group, а затем точное название, например ЛПб-ИСиТ-26-1.'
   );
 });
 
 bot.command('group', async ctx => {
   const text = ctx.message?.body?.text?.trim() ?? '';
-  const requestedName = text.replace(/^\\/group(?:@\\w+)?\\s*/i, '').trim();
+  const requestedName = text.replace(/^\/group(?:@\w+)?\s*/i, '').trim();
   if (requestedName) {
     const group = await findGroup(requestedName);
     if (!group) {
@@ -176,15 +176,15 @@ bot.command('group', async ctx => {
     await saveGroup(ctx.chatId, group);
     pendingGroupChoice.delete(String(ctx.chatId));
     await ctx.reply(
-      '✅ Группа сохранена: ' + group.name + '\\n' +
+      '✅ Группа сохранена: ' + group.name + '\n' +
       'Теперь включи напоминания командой /notify_on. Изменить группу можно через /group.'
     );
     return;
   }
   pendingGroupChoice.add(String(ctx.chatId));
   await ctx.reply(
-    '🎓 Напиши название своей группы следующим сообщением.\\n' +
-    'Например: ЛПб-ИСиТ-26-1\\n\\n' +
+    '🎓 Напиши название своей группы следующим сообщением.\n' +
+    'Например: ЛПб-ИСиТ-26-1\n\n' +
     'Я проверю её по списку групп университета.'
   );
 });
@@ -198,7 +198,7 @@ bot.command('notify_on', async ctx => {
   await setNotifications(ctx.chatId, true);
   const groups = await getGroups();
   const group = groups.find(item => String(item.id) === String(sub.group_id));
-  await ctx.reply('🔔 Напоминания включены!\\nГруппа: ' + (group?.name ?? sub.group_id) + '\\nБуду писать за 10 минут до начала каждой пары.\\nОтключить: /notify_off');
+  await ctx.reply('🔔 Напоминания включены!\nГруппа: ' + (group?.name ?? sub.group_id) + '\nБуду писать за 10 минут до начала каждой пары.\nОтключить: /notify_off');
 });
 
 bot.command('notify_off', async ctx => {
@@ -215,7 +215,7 @@ bot.command('status', async ctx => {
   const groups = await getGroups();
   const group = groups.find(item => String(item.id) === String(sub.group_id));
   await ctx.reply(
-    '🎓 Группа: ' + (group?.name ?? sub.group_id) + '\\n' +
+    '🎓 Группа: ' + (group?.name ?? sub.group_id) + '\n' +
     '🔔 Напоминания: ' + (sub.enabled ? 'включены' : 'выключены')
   );
 });
@@ -233,12 +233,12 @@ bot.on('message_created', async ctx => {
     await saveGroup(ctx.chatId, group);
     pendingGroupChoice.delete(chatId);
     await ctx.reply(
-      '✅ Отлично! Твоя группа: ' + group.name + '\\n' +
+      '✅ Отлично! Твоя группа: ' + group.name + '\n' +
       'Теперь отправь /notify_on, чтобы получать напоминания за 10 минут до пары.'
     );
     return;
   }
-  await ctx.reply('Я бот расписания СПбГЛТУ 🌲\\nИспользуй /help, чтобы увидеть команды.');
+  await ctx.reply('Я бот расписания СПбГЛТУ 🌲\nИспользуй /help, чтобы увидеть команды.');
 });
 
 function moscowParts(date = new Date()) {
@@ -312,7 +312,7 @@ async function checkReminders() {
         lesson.teacher ? '👨‍🏫 ' + lesson.teacher : '',
         '',
         '🎓 Группа: ' + (schedule.name || groupId)
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
 
       try {
         await bot.api.sendMessageToChat(Number(sub.chat_id), message);

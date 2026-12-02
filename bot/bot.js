@@ -135,7 +135,7 @@ bot.command('help', async (ctx) => {
 });
 
 bot.command('group', async (ctx) => {
-  await setSubscription(ctx.chat.id, false);
+  await setSubscription(ctx.chatId, false);
   await ctx.reply(
     'Группа для тестирования установлена: ' + TEST_GROUP_NAME +
     '. Чтобы включить напоминания, отправь /notify_on.'
@@ -143,7 +143,7 @@ bot.command('group', async (ctx) => {
 });
 
 bot.command('notify_on', async (ctx) => {
-  await setSubscription(ctx.chat.id, true);
+  await setSubscription(ctx.chatId, true);
   await ctx.reply(
     '🔔 Напоминания включены!\n' +
     'Группа: ' + TEST_GROUP_NAME + '\n' +
@@ -153,12 +153,12 @@ bot.command('notify_on', async (ctx) => {
 });
 
 bot.command('notify_off', async (ctx) => {
-  await setSubscription(ctx.chat.id, false);
+  await setSubscription(ctx.chatId, false);
   await ctx.reply('🔕 Напоминания отключены. Включить снова: /notify_on');
 });
 
 bot.command('status', async (ctx) => {
-  const row = await getSubscription(ctx.chat.id);
+  const row = await getSubscription(ctx.chatId);
   if (!row) {
     await ctx.reply('Подписка ещё не настроена. Отправь /group, затем /notify_on.');
     return;

@@ -339,11 +339,44 @@ setInterval(async () => {
 
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {
-  if (req.url === '/health') {
+  const requestUrl = new URL(req.url || '/', 'http://localhost');
+
+  if (requestUrl.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('ok');
     return;
   }
+
+  // Temporary, allowlisted upstream diagnostic used to build the EIOS parser.
+  if (requestUrl.pathname === '/api/debug/upstream') {
+    const target = requestUrl.searchParams.get('target') === 'schedule'
+      ? 'https://eios.spbftu.ru/Rasp/Rasp.aspx?group=19244&sem=1'
+      : 'https://eios.spbftu.ru/Rasp/';
+    (async () => {
+      const upstream = await fetch(target, {
+        headers: {
+          'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)',
+          'accept': 'text/html,application/xhtml+xml'
+        },
+        signal: AbortSignal.timeout(20000)
+      });
+      const html = await upstream.text();
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        requestedUrl: target,
+        finalUrl: upstream.url,
+        status: upstream.status,
+        contentType: upstream.headers.get('content-type'),
+        bytes: Buffer.byteLength(html, 'utf8'),
+        html: html.slice(0, 30000)
+      }));
+    })().catch(error => {
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: String(error?.message || error) }));
+    });
+    return;
+  }
+
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
   res.end('SPbFTU MAX bot is running');
 }).listen(port, '0.0.0.0', async () => {

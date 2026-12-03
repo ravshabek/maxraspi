@@ -410,14 +410,22 @@ createServer((req, res) => {
         gridFound: Boolean(gridMatch),
         gridRowsFound: gridRowTags.length,
         rowClassCounts: Object.fromEntries([...new Set(gridRowTags.map(row => row.attributes.class || '(no class)'))].map(name => [name, gridRowTags.filter(row => (row.attributes.class || '(no class)') === name).length])),
-        sampleRows: gridRowTags
-          .filter(row => /dxgv(Data|Group|Detail|Empty)/i.test(row.attributes.class || '') || row.cells.some(cell => cell.text))
-          .slice(0, 18)
+        dataRows: gridRowTags
+          .filter(row => /dxgvDataRow/i.test(row.attributes.class || ''))
+          .slice(0, 10)
           .map(row => ({
             id: row.attributes.id || null,
             class: row.attributes.class || null,
-            cells: row.cells.map(cell => cell.text).filter(Boolean),
-            html: row.html.slice(0, 1200)
+            cells: row.cells.map(cell => cell.text),
+            html: row.html.slice(0, 1400)
+          })),
+        groupRows: gridRowTags
+          .filter(row => /dxgvGroupRow/i.test(row.attributes.class || ''))
+          .slice(0, 5)
+          .map(row => ({
+            id: row.attributes.id || null,
+            class: row.attributes.class || null,
+            cells: row.cells.map(cell => cell.text).filter(Boolean)
           })),
         markers: gridMarkers.slice(0, 12),
         note: 'Compact diagnostic. Full HTML is not returned.'

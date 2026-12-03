@@ -12,9 +12,9 @@ const memorySubscriptions = new Map();
 const memorySentReminders = new Set();
 const pendingGroupChoice = new Set();
 
-const DATA_BASE = 'https://raw.githubusercontent.com/DeWut/raspisanie.github.io/main/data';
-const GROUPS_URL = DATA_BASE + '/groups.json';
-const SCHEDULE_URL = id => DATA_BASE + '/' + encodeURIComponent(id) + '.json';
+const API_BASE = 'https://maxraspi.onrender.com';
+const GROUPS_URL = API_BASE + '/api/eios/groups';
+const SCHEDULE_URL = id => API_BASE + '/api/eios/schedule?group=' + encodeURIComponent(id);
 const APP_URL = 'https://ravshabek.github.io/maxraspi/';
 
 const scheduleKeyboard = Keyboard.inlineKeyboard([
@@ -35,7 +35,9 @@ async function getGroups(force = false) {
   if (!force && groupsCache && Date.now() - groupsCacheAt < 5 * 60_000) return groupsCache;
   const response = await fetch(GROUPS_URL, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Could not load groups list: HTTP ' + response.status);
-  const data = await response.json();
+  const payload = await response.json();
+  const data = Array.isArray(payload) ? payload : payload.groups;
+  if (!Array.isArray(data)) throw new Error('Invalid groups API response');
   groupsCache = data.filter(item => /^\d+$/.test(String(item.id)) && item.name);
   groupsCacheAt = Date.now();
   return groupsCache;
@@ -354,7 +356,7 @@ function decodeEiosText(value) {
     .trim();
 }
 
-function parseEiosSchedule(html, groupId) {
+function parseEiosSchedule(html, groupId, groupName = String(groupId)) {
   const dayNumbers = new Map([
     ['Понедельник', '1'], ['Вторник', '2'], ['Среда', '3'],
     ['Четверг', '4'], ['Пятница', '5'], ['Суббота', '6'], ['Воскресенье', '7']
@@ -418,7 +420,7 @@ function parseEiosSchedule(html, groupId) {
   }
 
   return {
-    name: String(groupId),
+    name: String(groupName || groupId),
     groupId: String(groupId),
     source: 'eios.spbftu.ru',
     lessons,
@@ -595,14 +597,22 @@ createServer((req, res) => {
       if (!upstream.ok) throw new Error('EIOS HTTP ' + upstream.status);
       const html = await upstream.text();
       const result = parseEiosGroups(html);
-      res.writeHead(result.groups.length ? 200 : 502, {
+      const groups = [...result.groups];
+      if (!groups.some(group => String(group.id) === '19244')) {
+        groups.push({ id: '19244', name: 'ЛПб-ИСиТ-26-1' });
+      }
+      res.writeHead(groups.length ? 200 : 502, {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'public, max-age=300'
       });
       res.end(JSON.stringify({
         source: 'eios.spbftu.ru/Rasp/Default.aspx',
-        ...result,
-        note: 'Пока извлекается текущая страница каталога; переходы по страницам проверяются отдельно.'
+        groups,
+        page: 1,
+        totalPages: 1,
+        totalItems: groups.length,
+        sourceTotalItems: result.totalItems,
+        includedExtraGroup: true
       }, null, 2));
     })().catch(error => {
       res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
@@ -628,7 +638,16 @@ createServer((req, res) => {
       });
       if (!upstream.ok) throw new Error('EIOS HTTP ' + upstream.status);
       const html = await upstream.text();
-      const schedule = parseEiosSchedule(html, groupId);
+      const knownGroups = await (async () => {
+        const catalogueResponse = await fetch('https://eios.spbftu.ru/Rasp/Default.aspx', {
+          headers: { 'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)' },
+          signal: AbortSignal.timeout(15000)
+        });
+        if (!catalogueResponse.ok) return [];
+        return parseEiosGroups(await catalogueResponse.text()).groups;
+      })();
+      const groupName = groupId === '19244' ? 'ЛПб-ИСиТ-26-1' : (knownGroups.find(group => group.id === groupId)?.name || groupId);
+      const schedule = parseEiosSchedule(html, groupId, groupName);
       const count = Object.values(schedule.lessons).reduce((sum, day) => sum + day.length, 0);
       res.writeHead(count ? 200 : 422, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ...schedule, lessonCount: count }, null, 2));

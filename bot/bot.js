@@ -376,6 +376,29 @@ createServer((req, res) => {
         text: tag.replace(/<[^>]*>/g, '').trim()
       }));
       const postbacks = [...html.matchAll(/__doPostBack\s*\([^)]{0,250}\)/g)].slice(0, 20).map(match => match[0]);
+      const gridMatch = html.match(/<table\b(?=[^>]*id=["']ctl00_MainContent_ASPxGridView1_DXMainTable["'])[^>]*>[\s\S]*?<\/table>/i);
+      const decodeText = value => value
+        .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+        .replace(/\s+/g, ' ')
+        .trim();
+      const gridRows = gridMatch
+        ? [...gridMatch[0].matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi)].slice(0, 100).map(row => ({
+            attributes: attrs('<tr ' + row[1] + '>'),
+            cells: [...row[2].matchAll(/<(?:td|th)\b([^>]*)>([\s\S]*?)<\/(?:td|th)>/gi)].map(cell => ({
+              attributes: attrs('<td ' + cell[1] + '>'),
+              text: decodeText(cell[2])
+            }))
+          }))
+        : [];
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         requestedUrl: target,
@@ -391,7 +414,11 @@ createServer((req, res) => {
         tables,
         relevantLinks: links,
         postbacks,
-        htmlStart: html.slice(0, 1800)
+        gridFound: Boolean(gridMatch),
+        gridRowCount: gridRows.length,
+        gridRows,
+        gridHtmlStart: gridMatch?.[0].slice(0, 14000) || null,
+        htmlStart: html.slice(0, 1000)
       }, null, 2));
     })().catch(error => {
       res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });

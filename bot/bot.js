@@ -340,7 +340,7 @@ setInterval(async () => {
 
 function decodeEiosText(value) {
   return String(value ?? '')
-    .replace(/<br\\s*\\/?\\s*>/gi, ' ')
+    .replace(/<br\s*\/?\s*>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
@@ -348,9 +348,9 @@ function decodeEiosText(value) {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([\\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/\\s+/g, ' ')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -363,7 +363,7 @@ function parseEiosSchedule(html, groupId) {
   let currentDay = null;
   let currentPeriod = null;
 
-  for (const match of html.matchAll(/<tr\\b([^>]*)>([\\s\\S]*?)<\\/tr>/gi)) {
+  for (const match of html.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi)) {
     const rowAttrs = match[1];
     const rowHtml = match[2];
     if (/dxgvGroupRow/i.test(rowAttrs)) {
@@ -374,12 +374,12 @@ function parseEiosSchedule(html, groupId) {
     }
     if (!/dxgvDataRow/i.test(rowAttrs) || !currentDay) continue;
 
-    const cells = [...rowHtml.matchAll(/<td\\b([^>]*)>([\\s\\S]*?)<\\/td>/gi)]
+    const cells = [...rowHtml.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)]
       .filter(cell => !/dxgvIndentCell/i.test(cell[1]))
       .map(cell => decodeEiosText(cell[2]));
     if (cells.length < 3) continue;
 
-    const timeMatch = cells[0].match(/(\\d+)\\s*пара\\s*(\\d{1,2}:\\d{2})\\s*(\\d{1,2}:\\d{2})/i);
+    const timeMatch = cells[0].match(/(\d+)\s*пара\s*(\d{1,2}:\d{2})\s*(\d{1,2}:\d{2})/i);
     let subject, teacherCell, weekCell;
     if (timeMatch) {
       currentPeriod = { pair: Number(timeMatch[1]), start: timeMatch[2], end: timeMatch[3] };
@@ -394,10 +394,10 @@ function parseEiosSchedule(html, groupId) {
     }
     if (!subject) continue;
 
-    const roomMatch = teacherCell.match(/(?:ауд\\.?|аудитория\\s*)(.+)$/i);
+    const roomMatch = teacherCell.match(/(?:ауд\.?|аудитория\s*)(.+)$/i);
     const room = roomMatch ? roomMatch[1].trim() : '';
     const teacher = roomMatch
-      ? teacherCell.slice(0, roomMatch.index).replace(/[;,\\s]+$/, '').trim()
+      ? teacherCell.slice(0, roomMatch.index).replace(/[;,\s]+$/, '').trim()
       : teacherCell.trim();
     const weekText = weekCell.trim().toLocaleLowerCase('ru-RU');
     const week = weekText.includes('нечёт') || weekText.includes('нечет')
@@ -438,7 +438,7 @@ createServer((req, res) => {
 
   if (requestUrl.pathname === '/api/eios/schedule') {
     const groupId = requestUrl.searchParams.get('group') || '';
-    if (!/^\\d+$/.test(groupId)) {
+    if (!/^\d+$/.test(groupId)) {
       res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: 'Укажи числовой ID группы в параметре group.' }));
       return;

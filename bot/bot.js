@@ -477,10 +477,10 @@ createServer((req, res) => {
         .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
       const pagerElements = [...html.matchAll(/<[^>]*(?:PN1|PBN|GVPagerOnClick)[^>]*>/gi)]
         .slice(0, 30).map(match => match[0].slice(0, 1200));
-      const pagerFunctionSnippets = [...html.matchAll(/.{0,300}(?:GVPagerOnClick|function\\s+GVPagerOnClick).{0,900}/gis)]
+      const pagerFunctionSnippets = [...html.matchAll(/.{0,300}(?:GVPagerOnClick|function\s+GVPagerOnClick).{0,900}/gis)]
         .slice(0, 10).map(match => match[0].slice(0, 1400));
-      const scriptTags = [...html.matchAll(/<script\\b[^>]*>/gi)].slice(0, 80).map(match => match[0]);
-      const scriptSources = [...html.matchAll(/<script\\b[^>]*?src\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))[^>]*>/gi)]
+      const scriptTags = [...html.matchAll(/<script\b[^>]*>/gi)].slice(0, 80).map(match => match[0]);
+      const scriptSources = [...html.matchAll(/<script\b[^>]*?src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>/gi)]
         .map(match => decodeAttr(match[1] || match[2] || match[3]));
       const scriptAssets = [];
       for (const source of scriptSources) {
@@ -540,7 +540,7 @@ createServer((req, res) => {
         });
         const responseText = await response.text();
         const parsed = parseEiosGroups(responseText);
-        const errorMatch = responseText.match(/'error'\s*:\s*\{\s*'message'\s*:\s*'((?:\\.|[^'])*)'/);
+        const errorMatch = responseText.match(/'error'\s*:\s*\{\s*'message'\s*:\s*'((?:\.|[^'])*)'/);
         const pagerMatch = responseText.match(/Страница\s*(\d+)\s*из\s*(\d+)/i);
         attempts.push({
           callbackParam,

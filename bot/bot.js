@@ -522,9 +522,10 @@ createServer((req, res) => {
 
   // Temporary, allowlisted upstream diagnostic used to build the EIOS parser.
   if (requestUrl.pathname === '/api/debug/upstream') {
-    const target = requestUrl.searchParams.get('target') === 'schedule'
+    const debugTarget = requestUrl.searchParams.get('target');
+    const target = debugTarget === 'schedule'
       ? 'https://eios.spbftu.ru/Rasp/Rasp.aspx?group=19244&sem=1'
-      : 'https://eios.spbftu.ru/Rasp/';
+      : 'https://eios.spbftu.ru/Rasp/Default.aspx';
     (async () => {
       const upstream = await fetch(target, {
         headers: {
@@ -601,6 +602,14 @@ createServer((req, res) => {
             cells: row.cells.map(cell => cell.text).filter(Boolean)
           })),
         markers: gridMarkers.slice(0, 12),
+        formTags,
+        hiddenInputs,
+        links,
+        pagerText: (() => {
+          const index = html.search(/Страница\s*\d+\s*из\s*\d+/i);
+          return index >= 0 ? html.slice(Math.max(0, index - 1800), Math.min(html.length, index + 900)).replace(/\s+/g, ' ') : null;
+        })(),
+        callbackMarkers: [...html.matchAll(/.{0,100}(?:ASPxClientGridView|DXPager|GotoPage|__CALLBACKID|__CALLBACKPARAM|DXCallback).{0,180}/gi)].slice(0, 25).map(match => decodeText(match[0])),
         note: 'Compact diagnostic. Full HTML is not returned.'
       }, null, 2));
     })().catch(error => {

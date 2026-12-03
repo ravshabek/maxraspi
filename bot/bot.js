@@ -474,10 +474,10 @@ createServer((req, res) => {
       if (!first.ok) throw new Error('Initial EIOS HTTP ' + first.status);
       const html = await first.text();
       const hidden = {};
-      for (const match of html.matchAll(/<input\\b(?=[^>]*type=["']hidden["'])[^>]*>/gi)) {
+      for (const match of html.matchAll(/<input\b(?=[^>]*type=["']hidden["'])[^>]*>/gi)) {
         const tag = match[0];
-        const name = (tag.match(/\\bname=["']([^"']+)["']/i) || [])[1];
-        const value = (tag.match(/\\bvalue=["']([\\s\\S]*?)["']/i) || [])[1] ?? '';
+        const name = (tag.match(/\bname=["']([^"']+)["']/i) || [])[1];
+        const value = (tag.match(/\bvalue=["']([\s\S]*?)["']/i) || [])[1] ?? '';
         if (name) hidden[name] = value;
       }
       const cookies = typeof first.headers.getSetCookie === 'function'
@@ -503,7 +503,7 @@ createServer((req, res) => {
       });
       const responseText = await second.text();
       const parsed = parseEiosGroups(responseText);
-      const viewstateMatches = [...responseText.matchAll(/name=["'](__VIEWSTATE(?:GENERATOR)?|__EVENTVALIDATION)["'][^>]*value=["']([\\s\\S]*?)["']/gi)];
+      const viewstateMatches = [...responseText.matchAll(/name=["'](__VIEWSTATE(?:GENERATOR)?|__EVENTVALIDATION)["'][^>]*value=["']([\s\S]*?)["']/gi)];
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         initialStatus: first.status,

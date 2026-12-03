@@ -483,43 +483,61 @@ createServer((req, res) => {
       const cookies = typeof first.headers.getSetCookie === 'function'
         ? first.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
         : (first.headers.get('set-cookie') || '').split(/, (?=[^;,]+=)/).map(value => value.split(';')[0]).join('; ');
-      const body = new URLSearchParams({
-        ...hidden,
-        '__CALLBACKID': 'ctl00$MainContent$ASPxPageControl1$grGroup',
-        '__CALLBACKPARAM': 'PN1'
-      });
-      const second = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)',
-          'accept': '*/*',
-          'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'origin': 'https://eios.spbftu.ru',
-          'referer': url,
-          ...(cookies ? { cookie: cookies } : {})
-        },
-        body: body.toString(),
-        signal: AbortSignal.timeout(20000)
-      });
-      const responseText = await second.text();
-      const parsed = parseEiosGroups(responseText);
-      const viewstateMatches = [...responseText.matchAll(/name=["'](__VIEWSTATE(?:GENERATOR)?|__EVENTVALIDATION)["'][^>]*value=["']([\s\S]*?)["']/gi)];
+      const callbackId = 'ctl00$MainContent$ASPxPageControl1$grGroup';
+      const clientId = 'ctl00_MainContent_ASPxPageControl1_grGroup';
+      const candidates = [
+        clientId + '|PAGERONCLICK|PN1',
+        'GB|' + clientId + '|PAGERONCLICK|PN1',
+        callbackId + '|PAGERONCLICK|PN1',
+        'PAGERONCLICK|PN1',
+        'GB|PAGERONCLICK|PN1',
+        'PN1|PAGERONCLICK'
+      ];
+      const attempts = [];
+      for (const callbackParam of candidates) {
+        const body = new URLSearchParams({
+          ...hidden,
+          '__CALLBACKID': callbackId,
+          '__CALLBACKPARAM': callbackParam
+        });
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)',
+            'accept': '*/*',
+            'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'origin': 'https://eios.spbftu.ru',
+            'referer': url,
+            ...(cookies ? { cookie: cookies } : {})
+          },
+          body: body.toString(),
+          signal: AbortSignal.timeout(20000)
+        });
+        const responseText = await response.text();
+        const parsed = parseEiosGroups(responseText);
+        const errorMatch = responseText.match(/'error'\s*:\s*\{\s*'message'\s*:\s*'((?:\\.|[^'])*)'/);
+        const pagerMatch = responseText.match(/Страница\s*(\d+)\s*из\s*(\d+)/i);
+        attempts.push({
+          callbackParam,
+          status: response.status,
+          contentType: response.headers.get('content-type'),
+          bytes: Buffer.byteLength(responseText),
+          groupCount: parsed.groups.length,
+          firstGroups: parsed.groups.slice(0, 3),
+          error: errorMatch ? errorMatch[1] : null,
+          responseStart: responseText.slice(0, 220),
+          pagerText: pagerMatch ? pagerMatch[0] : null
+        });
+        if (parsed.groups.length > 50 || (pagerMatch && pagerMatch[1] !== '1')) break;
+      }
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         initialStatus: first.status,
         initialBytes: Buffer.byteLength(html),
         hiddenNames: Object.keys(hidden),
-        hiddenLengths: Object.fromEntries(Object.entries(hidden).map(([key, value]) => [key, value.length])),
         cookiePresent: Boolean(cookies),
-        callbackStatus: second.status,
-        callbackContentType: second.headers.get('content-type'),
-        callbackBytes: Buffer.byteLength(responseText),
-        callbackStart: responseText.slice(0, 1200),
-        callbackEnd: responseText.slice(-500),
-        parsedGroups: parsed.groups.slice(0, 30),
-        parsedGroupCount: parsed.groups.length,
-        stateFieldsInResponse: viewstateMatches.map(match => ({ name: match[1], length: match[2].length })),
-        note: 'Temporary DevExpress pager callback diagnostic.'
+        attempts,
+        note: 'Testing DevExpress callback argument formats; no production catalogue behavior changed.'
       }, null, 2));
     })().catch(error => {
       res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });

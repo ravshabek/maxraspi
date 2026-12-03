@@ -337,6 +337,95 @@ setInterval(async () => {
   finally { reminderCheckRunning = false; }
 }, 30_000);
 
+
+function decodeEiosText(value) {
+  return String(value ?? '')
+    .replace(/<br\\s*\\/?\\s*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/\\s+/g, ' ')
+    .trim();
+}
+
+function parseEiosSchedule(html, groupId) {
+  const dayNumbers = new Map([
+    ['Понедельник', '1'], ['Вторник', '2'], ['Среда', '3'],
+    ['Четверг', '4'], ['Пятница', '5'], ['Суббота', '6'], ['Воскресенье', '7']
+  ]);
+  const lessons = Object.fromEntries([...dayNumbers.values()].map(day => [day, []]));
+  let currentDay = null;
+  let currentPeriod = null;
+
+  for (const match of html.matchAll(/<tr\\b([^>]*)>([\\s\\S]*?)<\\/tr>/gi)) {
+    const rowAttrs = match[1];
+    const rowHtml = match[2];
+    if (/dxgvGroupRow/i.test(rowAttrs)) {
+      const groupText = decodeEiosText(rowHtml);
+      currentDay = [...dayNumbers].find(([name]) => groupText.includes(name))?.[1] ?? null;
+      currentPeriod = null;
+      continue;
+    }
+    if (!/dxgvDataRow/i.test(rowAttrs) || !currentDay) continue;
+
+    const cells = [...rowHtml.matchAll(/<td\\b([^>]*)>([\\s\\S]*?)<\\/td>/gi)]
+      .filter(cell => !/dxgvIndentCell/i.test(cell[1]))
+      .map(cell => decodeEiosText(cell[2]));
+    if (cells.length < 3) continue;
+
+    const timeMatch = cells[0].match(/(\\d+)\\s*пара\\s*(\\d{1,2}:\\d{2})\\s*(\\d{1,2}:\\d{2})/i);
+    let subject, teacherCell, weekCell;
+    if (timeMatch) {
+      currentPeriod = { pair: Number(timeMatch[1]), start: timeMatch[2], end: timeMatch[3] };
+      subject = cells[1] ?? '';
+      teacherCell = cells[2] ?? '';
+      weekCell = cells[3] ?? '*';
+    } else {
+      if (!currentPeriod) continue;
+      subject = cells[0] ?? '';
+      teacherCell = cells[1] ?? '';
+      weekCell = cells[2] ?? '*';
+    }
+    if (!subject) continue;
+
+    const roomMatch = teacherCell.match(/(?:ауд\\.?|аудитория\\s*)(.+)$/i);
+    const room = roomMatch ? roomMatch[1].trim() : '';
+    const teacher = roomMatch
+      ? teacherCell.slice(0, roomMatch.index).replace(/[;,\\s]+$/, '').trim()
+      : teacherCell.trim();
+    const weekText = weekCell.trim().toLocaleLowerCase('ru-RU');
+    const week = weekText.includes('нечёт') || weekText.includes('нечет')
+      ? 'нечёт'
+      : weekText.includes('чёт') || weekText.includes('чет')
+        ? 'чёт'
+        : '*';
+
+    lessons[currentDay].push({
+      pair: currentPeriod.pair,
+      start: currentPeriod.start,
+      end: currentPeriod.end,
+      name: subject,
+      teacher,
+      room,
+      week
+    });
+  }
+
+  return {
+    name: String(groupId),
+    groupId: String(groupId),
+    source: 'eios.spbftu.ru',
+    lessons,
+    updatedAt: new Date().toISOString()
+  };
+}
+
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {
   const requestUrl = new URL(req.url || '/', 'http://localhost');
@@ -344,6 +433,34 @@ createServer((req, res) => {
   if (requestUrl.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('ok');
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/eios/schedule') {
+    const groupId = requestUrl.searchParams.get('group') || '';
+    if (!/^\\d+$/.test(groupId)) {
+      res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Укажи числовой ID группы в параметре group.' }));
+      return;
+    }
+    (async () => {
+      const upstream = await fetch('https://eios.spbftu.ru/Rasp/Rasp.aspx?group=' + encodeURIComponent(groupId) + '&sem=1', {
+        headers: {
+          'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)',
+          'accept': 'text/html,application/xhtml+xml'
+        },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!upstream.ok) throw new Error('EIOS HTTP ' + upstream.status);
+      const html = await upstream.text();
+      const schedule = parseEiosSchedule(html, groupId);
+      const count = Object.values(schedule.lessons).reduce((sum, day) => sum + day.length, 0);
+      res.writeHead(count ? 200 : 422, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ...schedule, lessonCount: count }, null, 2));
+    })().catch(error => {
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: String(error?.message || error) }));
+    });
     return;
   }
 

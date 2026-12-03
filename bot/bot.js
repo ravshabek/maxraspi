@@ -405,7 +405,7 @@ createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         status: upstream.status,
-        title: html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.trim() || null,
+        title: decodeText((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || ''),
         bytes: Buffer.byteLength(html, 'utf8'),
         gridFound: Boolean(gridMatch),
         gridRowsFound: gridRowTags.length,

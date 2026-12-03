@@ -482,6 +482,8 @@ createServer((req, res) => {
       const scriptTags = [...html.matchAll(/<script\b[^>]*>/gi)].slice(0, 80).map(match => match[0]);
       const scriptSources = [...html.matchAll(/<script\b[^>]*?src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>/gi)]
         .map(match => decodeAttr(match[1] || match[2] || match[3]));
+      const gridInitIndex = html.indexOf("ASPx.createControl(ASPxClientGridView,'ctl00_MainContent_ASPxPageControl1_grGroup'");
+      const gridInitSnippet = gridInitIndex >= 0 ? html.slice(gridInitIndex, gridInitIndex + 7000) : null;
       const scriptAssets = [];
       for (const source of scriptSources) {
         const assetUrl = new URL(source, url).toString();
@@ -493,8 +495,8 @@ createServer((req, res) => {
           const js = await asset.text();
           const snippets = [...js.matchAll(/.{0,240}(?:GVPagerOnClick|PAGERONCLICK|GotoPage|PerformCallback).{0,500}/gis)]
             .slice(0, 12).map(match => match[0].slice(0, 900));
-          const callbackProtocolSnippets = [...js.matchAll(/gridCallBack\s*:\s*function|CreateCallback\s*:\s*function|CreateCallbackInternal\s*:\s*function|WebForm_DoCallback\s*=/gi)]
-            .slice(0, 20).map(match => js.slice(Math.max(0, match.index - 500), match.index + 3200));
+          const callbackProtocolSnippets = [...js.matchAll(/gridCallBack\s*:\s*function|CreateCallback\s*:\s*function|CreateCallbackInternal\s*:\s*function|SerializeCallbackArgs\s*:\s*function|FormatCallbackState\s*:\s*function|GetSerializedCallbackInfoByID\s*:\s*function|GetGridCallbackState\s*:\s*function|GetEditorValues\s*:\s*function|GetSelectionState\s*:\s*function|GetKeyValues\s*:\s*function|GetFocusedRowState\s*:\s*function|GetToolbarState\s*:\s*function|WebForm_DoCallback\s*=/gi)]
+            .slice(0, 40).map(match => js.slice(Math.max(0, match.index - 300), match.index + 2200));
           if (snippets.length || callbackProtocolSnippets.length) {
             scriptAssets.push({ source, status: asset.status, bytes: Buffer.byteLength(js), snippets, callbackProtocolSnippets });
           }
@@ -569,6 +571,7 @@ createServer((req, res) => {
         pagerFunctionSnippets,
         scriptTags,
         scriptSources,
+        gridInitSnippet,
         scriptAssets,
         attempts,
         note: 'Testing DevExpress callback argument formats; no production catalogue behavior changed.'

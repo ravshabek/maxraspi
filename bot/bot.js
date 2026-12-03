@@ -404,25 +404,17 @@ createServer((req, res) => {
       const gridMarkers = [...html.matchAll(/.{0,80}(?:DXDataRow|dxgvDataRow|dxgvDetailRow|dxgvEmptyDataRow|ASPxGridView1_DXDataRow).{0,180}/gi)].slice(0, 60).map(m => decodeText(m[0]));
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
-        requestedUrl: target,
-        finalUrl: upstream.url,
         status: upstream.status,
-        contentType: upstream.headers.get('content-type'),
+        title: html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.trim() || null,
         bytes: Buffer.byteLength(html, 'utf8'),
-        title: html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() || null,
-        forms: formTags,
-        scriptSources,
-        hiddenInputs,
-        selects,
-        tables,
-        relevantLinks: links,
-        postbacks,
         gridFound: Boolean(gridMatch),
-        gridRowCount: gridRowTags.length,
-        gridRows: gridRowTags,
-        gridMarkers,
-        gridHtmlStart: gridMatch?.[0].slice(0, 2500) || null,
-        htmlStart: html.slice(0, 1000)
+        gridRowsFound: gridRowTags.length,
+        sampleRows: gridRowTags.slice(0, 6).map(row => ({
+          attributes: row.attributes,
+          cells: row.cells
+        })),
+        markers: gridMarkers.slice(0, 6),
+        note: 'Compact diagnostic. Full HTML is not returned.'
       }, null, 2));
     })().catch(error => {
       res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });

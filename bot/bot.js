@@ -458,6 +458,15 @@ function parseEiosGroups(html) {
 
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {
+  // Public read-only API is consumed by the GitHub Pages mini-app.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
   const requestUrl = new URL(req.url || '/', 'http://localhost');
 
   if (requestUrl.pathname === '/health') {
@@ -597,10 +606,10 @@ createServer((req, res) => {
       if (!upstream.ok) throw new Error('EIOS HTTP ' + upstream.status);
       const html = await upstream.text();
       const result = parseEiosGroups(html);
-      const groups = [...result.groups];
-      if (!groups.some(group => String(group.id) === '19244')) {
-        groups.push({ id: '19244', name: 'ЛПб-ИСиТ-26-1' });
-      }
+      const groups = result.groups.slice(0, 50);
+      const ownGroup = groups.find(group => String(group.id) === '19244');
+      if (ownGroup) ownGroup.name = 'ЛПб-ИСиТ-26-1';
+      else groups.push({ id: '19244', name: 'ЛПб-ИСиТ-26-1' });
       res.writeHead(groups.length ? 200 : 502, {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'public, max-age=300'

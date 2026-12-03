@@ -493,8 +493,8 @@ createServer((req, res) => {
           const js = await asset.text();
           const snippets = [...js.matchAll(/.{0,240}(?:GVPagerOnClick|PAGERONCLICK|GotoPage|PerformCallback).{0,500}/gis)]
             .slice(0, 12).map(match => match[0].slice(0, 900));
-          const callbackProtocolSnippets = [...js.matchAll(/gridCallBack|CreateCallback|GetCallbackParams|callbackState|SerializeCallback/gi)]
-            .slice(0, 16).map(match => js.slice(Math.max(0, match.index - 700), match.index + 1200));
+          const callbackProtocolSnippets = [...js.matchAll(/gridCallBack\\s*:\\s*function|CreateCallback\\s*:\\s*function|CreateCallbackInternal\\s*:\\s*function|WebForm_DoCallback\\s*=|WebForm_DoCallback\\s*:/gi)]
+            .slice(0, 20).map(match => js.slice(Math.max(0, match.index - 500), match.index + 3200));
           if (snippets.length || callbackProtocolSnippets.length) {
             scriptAssets.push({ source, status: asset.status, bytes: Buffer.byteLength(js), snippets, callbackProtocolSnippets });
           }

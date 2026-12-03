@@ -409,11 +409,17 @@ createServer((req, res) => {
         bytes: Buffer.byteLength(html, 'utf8'),
         gridFound: Boolean(gridMatch),
         gridRowsFound: gridRowTags.length,
-        sampleRows: gridRowTags.slice(0, 6).map(row => ({
-          attributes: row.attributes,
-          cells: row.cells
-        })),
-        markers: gridMarkers.slice(0, 6),
+        rowClassCounts: Object.fromEntries([...new Set(gridRowTags.map(row => row.attributes.class || '(no class)'))].map(name => [name, gridRowTags.filter(row => (row.attributes.class || '(no class)') === name).length])),
+        sampleRows: gridRowTags
+          .filter(row => /dxgv(Data|Group|Detail|Empty)/i.test(row.attributes.class || '') || row.cells.some(cell => cell.text))
+          .slice(0, 18)
+          .map(row => ({
+            id: row.attributes.id || null,
+            class: row.attributes.class || null,
+            cells: row.cells.map(cell => cell.text).filter(Boolean),
+            html: row.html.slice(0, 1200)
+          })),
+        markers: gridMarkers.slice(0, 12),
         note: 'Compact diagnostic. Full HTML is not returned.'
       }, null, 2));
     })().catch(error => {

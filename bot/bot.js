@@ -464,6 +464,70 @@ createServer((req, res) => {
     return;
   }
 
+  if (requestUrl.pathname === '/api/debug/pager') {
+    (async () => {
+      const url = 'https://eios.spbftu.ru/Rasp/Default.aspx';
+      const first = await fetch(url, {
+        headers: { 'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)', 'accept': 'text/html,application/xhtml+xml' },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!first.ok) throw new Error('Initial EIOS HTTP ' + first.status);
+      const html = await first.text();
+      const hidden = {};
+      for (const match of html.matchAll(/<input\\b(?=[^>]*type=["']hidden["'])[^>]*>/gi)) {
+        const tag = match[0];
+        const name = (tag.match(/\\bname=["']([^"']+)["']/i) || [])[1];
+        const value = (tag.match(/\\bvalue=["']([\\s\\S]*?)["']/i) || [])[1] ?? '';
+        if (name) hidden[name] = value;
+      }
+      const cookies = typeof first.headers.getSetCookie === 'function'
+        ? first.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
+        : (first.headers.get('set-cookie') || '').split(/, (?=[^;,]+=)/).map(value => value.split(';')[0]).join('; ');
+      const body = new URLSearchParams({
+        ...hidden,
+        '__CALLBACKID': 'ctl00$MainContent$ASPxPageControl1$grGroup',
+        '__CALLBACKPARAM': 'PN1'
+      });
+      const second = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)',
+          'accept': '*/*',
+          'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'origin': 'https://eios.spbftu.ru',
+          'referer': url,
+          ...(cookies ? { cookie: cookies } : {})
+        },
+        body: body.toString(),
+        signal: AbortSignal.timeout(20000)
+      });
+      const responseText = await second.text();
+      const parsed = parseEiosGroups(responseText);
+      const viewstateMatches = [...responseText.matchAll(/name=["'](__VIEWSTATE(?:GENERATOR)?|__EVENTVALIDATION)["'][^>]*value=["']([\\s\\S]*?)["']/gi)];
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        initialStatus: first.status,
+        initialBytes: Buffer.byteLength(html),
+        hiddenNames: Object.keys(hidden),
+        hiddenLengths: Object.fromEntries(Object.entries(hidden).map(([key, value]) => [key, value.length])),
+        cookiePresent: Boolean(cookies),
+        callbackStatus: second.status,
+        callbackContentType: second.headers.get('content-type'),
+        callbackBytes: Buffer.byteLength(responseText),
+        callbackStart: responseText.slice(0, 1200),
+        callbackEnd: responseText.slice(-500),
+        parsedGroups: parsed.groups.slice(0, 30),
+        parsedGroupCount: parsed.groups.length,
+        stateFieldsInResponse: viewstateMatches.map(match => ({ name: match[1], length: match[2].length })),
+        note: 'Temporary DevExpress pager callback diagnostic.'
+      }, null, 2));
+    })().catch(error => {
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: String(error?.message || error) }));
+    });
+    return;
+  }
+
   if (requestUrl.pathname === '/api/eios/groups') {
     (async () => {
       const upstream = await fetch('https://eios.spbftu.ru/Rasp/Default.aspx', {

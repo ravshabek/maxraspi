@@ -28,7 +28,7 @@ a{color:var(--green)}.icon-link{display:inline-flex;align-items:center;justify-c
 </div>
 <script>
 (()=>{'use strict';
-const ROOT='https://raw.githubusercontent.com/DeWut/raspisanie.github.io/main/data/',$=id=>document.getElementById(id);
+const API='https://maxraspi.onrender.com/api/eios/',$=id=>document.getElementById(id);
 let groupData=null,mode='today';
 const dayNum=d=>(d.getUTCDay()+6)%7+1;
 const moscowToday=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);return new Date(Date.UTC(p[0],p[1]-1,p[2],12))};
@@ -38,12 +38,12 @@ const dateLabel=d=>new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function setStatus(s){$('status').textContent=s}
 async function loadGroup(id){if(!id)return;setStatus('Загружаем расписание…');$('schedule').innerHTML='';
-try{const r=await fetch(ROOT+encodeURIComponent(id)+'.json',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);groupData=await r.json();localStorage.setItem('spbftu-max-group',id);$('heading').textContent=groupData.name||'Расписание';$('updated').textContent=groupData.updated?'Обновлено: '+groupData.updated:'';setStatus('Расписание загружено');render()}catch(e){setStatus('Не удалось загрузить расписание. Попробуй обновить.');console.error(e)}}
+try{const r=await fetch(API+'schedule?group='+encodeURIComponent(id),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);groupData=await r.json();localStorage.setItem('spbftu-max-group',id);$('heading').textContent=groupData.name||'Расписание';$('updated').textContent=groupData.updated?'Обновлено: '+groupData.updated:'';setStatus('Расписание загружено');render()}catch(e){setStatus('Не удалось загрузить расписание. Попробуй обновить.');console.error(e)}}
 function lesson(l){return '<div class="lesson"><div class="time">'+esc(l.start)+'–'+esc(l.end)+'</div><div><h3>'+esc(l.name)+'</h3><p>'+esc(l.teacher||'Преподаватель не указан')+'</p><p>'+esc(l.room||'Аудитория не указана')+'</p></div></div>'}
 function render(){if(!groupData)return;const base=moscowToday(),days=mode==='today'?[base]:Array.from({length:6},(_,i)=>{const d=monday(base);d.setUTCDate(d.getUTCDate()+i);return d});
 $('weekno').textContent='Неделя: '+(odd(base)?'нечётная':'чётная');$('schedule').className=mode==='week'?'week':'';
 $('schedule').innerHTML=days.map(d=>{const parity=odd(d)?'нечёт':'чёт';const ls=(groupData.lessons?.[String(dayNum(d))]||[]).filter(l=>l.name&&l.name!=='Загрузка…'&&(l.week==='*'||l.week===parity)).sort((a,b)=>a.start.localeCompare(b.start));return '<section class="panel"><div class="day">'+esc(dateLabel(d))+'</div>'+(ls.length?ls.map(lesson).join(''):'<p class="small">Занятий нет</p>')+'</section>'}).join('')}
-async function init(){try{const r=await fetch(ROOT+'groups.json',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const list=await r.json(),groups=list.filter(g=>/^\d+$/.test(String(g.id)));$('group').innerHTML='<option value="">Выбери группу</option>'+groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');const saved=localStorage.getItem('spbftu-max-group');if(saved&&groups.some(g=>String(g.id)===saved)){$('group').value=saved;await loadGroup(saved)}else setStatus('Выбери свою группу, чтобы увидеть занятия.')}catch(e){setStatus('Не удалось загрузить список групп. Проверь интернет.');console.error(e)}}
+async function init(){try{const r=await fetch(API+'groups',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const payload=await r.json(),list=Array.isArray(payload)?payload:payload.groups,groups=list.filter(g=>/^\d+$/.test(String(g.id)));$('group').innerHTML='<option value="">Выбери группу</option>'+groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');const saved=localStorage.getItem('spbftu-max-group');if(saved&&groups.some(g=>String(g.id)===saved)){$('group').value=saved;await loadGroup(saved)}else setStatus('Выбери свою группу, чтобы увидеть занятия.')}catch(e){setStatus('Не удалось загрузить список групп. Проверь интернет.');console.error(e)}}
 $('group').addEventListener('change',e=>loadGroup(e.target.value));$('refresh').addEventListener('click',()=>loadGroup($('group').value));
 $('today').addEventListener('click',()=>{mode='today';$('today').classList.add('active');$('week').classList.remove('active');render()});
 $('week').addEventListener('click',()=>{mode='week';$('week').classList.add('active');$('today').classList.remove('active');render()});

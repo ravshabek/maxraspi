@@ -479,8 +479,25 @@ createServer((req, res) => {
         .slice(0, 30).map(match => match[0].slice(0, 1200));
       const pagerFunctionSnippets = [...html.matchAll(/.{0,300}(?:GVPagerOnClick|function\\s+GVPagerOnClick).{0,900}/gis)]
         .slice(0, 10).map(match => match[0].slice(0, 1400));
-      const scriptSources = [...html.matchAll(/<script\\b[^>]*src=["']([^"']+)["'][^>]*>/gi)]
-        .map(match => decodeAttr(match[1]));
+      const scriptTags = [...html.matchAll(/<script\\b[^>]*>/gi)].slice(0, 80).map(match => match[0]);
+      const scriptSources = [...html.matchAll(/<script\\b[^>]*?src\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))[^>]*>/gi)]
+        .map(match => decodeAttr(match[1] || match[2] || match[3]));
+      const scriptAssets = [];
+      for (const source of scriptSources) {
+        const assetUrl = new URL(source, url).toString();
+        try {
+          const asset = await fetch(assetUrl, {
+            headers: { 'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)', 'referer': url },
+            signal: AbortSignal.timeout(12000)
+          });
+          const js = await asset.text();
+          const snippets = [...js.matchAll(/.{0,240}(?:GVPagerOnClick|PAGERONCLICK|GotoPage|PerformCallback).{0,500}/gis)]
+            .slice(0, 12).map(match => match[0].slice(0, 900));
+          if (snippets.length) scriptAssets.push({ source, status: asset.status, bytes: Buffer.byteLength(js), snippets });
+        } catch (error) {
+          scriptAssets.push({ source, error: String(error?.message || error) });
+        }
+      }
       const hidden = {};
       for (const match of html.matchAll(/<input\b(?=[^>]*type=["']hidden["'])[^>]*>/gi)) {
         const tag = match[0];
@@ -546,7 +563,9 @@ createServer((req, res) => {
         cookiePresent: Boolean(cookies),
         pagerElements,
         pagerFunctionSnippets,
+        scriptTags,
         scriptSources,
+        scriptAssets,
         attempts,
         note: 'Testing DevExpress callback argument formats; no production catalogue behavior changed.'
       }, null, 2));

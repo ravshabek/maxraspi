@@ -362,20 +362,20 @@ createServer((req, res) => {
       });
       const html = await upstream.text();
       const tags = (pattern, limit = 20) => [...html.matchAll(pattern)].slice(0, limit).map(match => match[0]);
-      const attrs = tag => Object.fromEntries([...tag.matchAll(/([\\w:-]+)\\s*=\\s*["']([^"']*)["']/g)].map(match => [match[1].toLowerCase(), match[2]]));
-      const formTags = tags(/<form\\b[^>]*>/gi, 10).map(attrs);
-      const scriptSources = tags(/<script\\b[^>]*src=["'][^"']+["'][^>]*>/gi, 30).map(tag => attrs(tag).src);
-      const hiddenInputs = tags(/<input\\b(?=[^>]*type=["']hidden["'])[^>]*>/gi, 40).map(tag => {
+      const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(match => [match[1].toLowerCase(), match[2]]));
+      const formTags = tags(/<form\b[^>]*>/gi, 10).map(attrs);
+      const scriptSources = tags(/<script\b[^>]*src=["'][^"']+["'][^>]*>/gi, 30).map(tag => attrs(tag).src);
+      const hiddenInputs = tags(/<input\b(?=[^>]*type=["']hidden["'])[^>]*>/gi, 40).map(tag => {
         const a = attrs(tag);
         return { id: a.id || null, name: a.name || null };
       });
-      const selects = tags(/<select\\b[^>]*>/gi, 30).map(attrs);
-      const tables = tags(/<table\\b[^>]*>/gi, 20).map(attrs);
-      const links = tags(/<a\\b[^>]*href=["'][^"']*(?:Rasp|group|Page\\$|__doPostBack)[^"']*["'][^>]*>/gi, 30).map(tag => ({
+      const selects = tags(/<select\b[^>]*>/gi, 30).map(attrs);
+      const tables = tags(/<table\b[^>]*>/gi, 20).map(attrs);
+      const links = tags(/<a\b[^>]*href=["'][^"']*(?:Rasp|group|Page\$|__doPostBack)[^"']*["'][^>]*>/gi, 30).map(tag => ({
         ...attrs(tag),
         text: tag.replace(/<[^>]*>/g, '').trim()
       }));
-      const postbacks = [...html.matchAll(/__doPostBack\\s*\\([^)]{0,250}\\)/g)].slice(0, 20).map(match => match[0]);
+      const postbacks = [...html.matchAll(/__doPostBack\s*\([^)]{0,250}\)/g)].slice(0, 20).map(match => match[0]);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         requestedUrl: target,
@@ -383,7 +383,7 @@ createServer((req, res) => {
         status: upstream.status,
         contentType: upstream.headers.get('content-type'),
         bytes: Buffer.byteLength(html, 'utf8'),
-        title: html.match(/<title[^>]*>(.*?)<\\/title>/is)?.[1]?.trim() || null,
+        title: html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() || null,
         forms: formTags,
         scriptSources,
         hiddenInputs,

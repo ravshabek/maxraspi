@@ -426,6 +426,34 @@ function parseEiosSchedule(html, groupId) {
   };
 }
 
+
+function parseEiosGroups(html) {
+  const groups = new Map();
+  for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const hrefMatch = match[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+    if (!hrefMatch) continue;
+    const href = hrefMatch[1].replace(/&amp;/gi, '&');
+    const idMatch = href.match(/[?&]group=(\d+)/i);
+    if (!idMatch) continue;
+    let name = decodeEiosText(match[2]);
+    if (!name) {
+      const rowStart = html.lastIndexOf('<tr', match.index);
+      const rowEnd = html.indexOf('</tr>', match.index);
+      if (rowStart >= 0 && rowEnd > match.index) name = decodeEiosText(html.slice(rowStart, rowEnd));
+    }
+    name = name.replace(/\s+(?:Image:.*)?$/i, '').trim();
+    if (name && !groups.has(idMatch[1])) groups.set(idMatch[1], { id: idMatch[1], name });
+  }
+  const pageText = decodeEiosText(html);
+  const pager = pageText.match(/Страница\s*(\d+)\s*из\s*(\d+)\s*\(Всего элементов:\s*(\d+)\)/i);
+  return {
+    groups: [...groups.values()],
+    page: pager ? Number(pager[1]) : 1,
+    totalPages: pager ? Number(pager[2]) : null,
+    totalItems: pager ? Number(pager[3]) : groups.size
+  };
+}
+
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {
   const requestUrl = new URL(req.url || '/', 'http://localhost');
@@ -433,6 +461,34 @@ createServer((req, res) => {
   if (requestUrl.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('ok');
+    return;
+  }
+
+  if (requestUrl.pathname === '/api/eios/groups') {
+    (async () => {
+      const upstream = await fetch('https://eios.spbftu.ru/Rasp/Default.aspx', {
+        headers: {
+          'user-agent': 'Mozilla/5.0 (compatible; SPbFTUScheduleBot/1.0)',
+          'accept': 'text/html,application/xhtml+xml'
+        },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!upstream.ok) throw new Error('EIOS HTTP ' + upstream.status);
+      const html = await upstream.text();
+      const result = parseEiosGroups(html);
+      res.writeHead(result.groups.length ? 200 : 502, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'public, max-age=300'
+      });
+      res.end(JSON.stringify({
+        source: 'eios.spbftu.ru/Rasp/Default.aspx',
+        ...result,
+        note: 'Пока извлекается текущая страница каталога; переходы по страницам проверяются отдельно.'
+      }, null, 2));
+    })().catch(error => {
+      res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: String(error?.message || error) }));
+    });
     return;
   }
 

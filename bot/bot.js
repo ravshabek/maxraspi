@@ -473,6 +473,14 @@ createServer((req, res) => {
       });
       if (!first.ok) throw new Error('Initial EIOS HTTP ' + first.status);
       const html = await first.text();
+      const decodeAttr = value => value
+        .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+      const pagerElements = [...html.matchAll(/<[^>]*(?:PN1|PBN|GVPagerOnClick)[^>]*>/gi)]
+        .slice(0, 30).map(match => match[0].slice(0, 1200));
+      const pagerFunctionSnippets = [...html.matchAll(/.{0,300}(?:GVPagerOnClick|function\\s+GVPagerOnClick).{0,900}/gis)]
+        .slice(0, 10).map(match => match[0].slice(0, 1400));
+      const scriptSources = [...html.matchAll(/<script\\b[^>]*src=["']([^"']+)["'][^>]*>/gi)]
+        .map(match => decodeAttr(match[1]));
       const hidden = {};
       for (const match of html.matchAll(/<input\b(?=[^>]*type=["']hidden["'])[^>]*>/gi)) {
         const tag = match[0];
@@ -536,6 +544,9 @@ createServer((req, res) => {
         initialBytes: Buffer.byteLength(html),
         hiddenNames: Object.keys(hidden),
         cookiePresent: Boolean(cookies),
+        pagerElements,
+        pagerFunctionSnippets,
+        scriptSources,
         attempts,
         note: 'Testing DevExpress callback argument formats; no production catalogue behavior changed.'
       }, null, 2));

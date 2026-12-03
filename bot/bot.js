@@ -390,15 +390,18 @@ createServer((req, res) => {
         .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
         .replace(/\s+/g, ' ')
         .trim();
-      const gridRows = gridMatch
-        ? [...gridMatch[0].matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi)].slice(0, 100).map(row => ({
-            attributes: attrs('<tr ' + row[1] + '>'),
-            cells: [...row[2].matchAll(/<(?:td|th)\b([^>]*)>([\s\S]*?)<\/(?:td|th)>/gi)].map(cell => ({
-              attributes: attrs('<td ' + cell[1] + '>'),
-              text: decodeText(cell[2])
-            }))
-          }))
-        : [];
+      const gridRowTags = [...html.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi)]
+        .filter(row => /ASPxGridView1|dxgvDataRow|dxgvDetailRow|dxgvGroupRow|dxgvEmptyDataRow/i.test(row[1] + ' ' + row[2].slice(0, 500)))
+        .slice(0, 100)
+        .map(row => ({
+          attributes: attrs('<tr ' + row[1] + '>'),
+          cells: [...row[2].matchAll(/<(?:td|th)\b([^>]*)>([\s\S]*?)<\/(?:td|th)>/gi)].map(cell => ({
+            attributes: attrs('<td ' + cell[1] + '>'),
+            text: decodeText(cell[2])
+          })),
+          html: row[0].slice(0, 1800)
+        }));
+      const gridMarkers = [...html.matchAll(/.{0,80}(?:DXDataRow|dxgvDataRow|dxgvDetailRow|dxgvEmptyDataRow|ASPxGridView1_DXDataRow).{0,180}/gi)].slice(0, 60).map(m => decodeText(m[0]));
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         requestedUrl: target,
@@ -415,9 +418,10 @@ createServer((req, res) => {
         relevantLinks: links,
         postbacks,
         gridFound: Boolean(gridMatch),
-        gridRowCount: gridRows.length,
-        gridRows,
-        gridHtmlStart: gridMatch?.[0].slice(0, 14000) || null,
+        gridRowCount: gridRowTags.length,
+        gridRows: gridRowTags,
+        gridMarkers,
+        gridHtmlStart: gridMatch?.[0].slice(0, 2500) || null,
         htmlStart: html.slice(0, 1000)
       }, null, 2));
     })().catch(error => {
